@@ -317,8 +317,10 @@ private fun rememberFeaturedArtworkSize(): ArtworkSize {
 private data class ArtworkSize(val width: Int, val height: Int)
 
 /**
- * Decodes to fill [size] exactly, cropping (Scale.FILL) like the full-screen artwork view, and
- * applies [blur] if given.
+ * Decodes to fill [size] exactly, cropping (Scale.FILL) like the full-screen artwork view, cuts
+ * off black bands ([ArtworkTrimTransformation]) and applies [blur] if given.
+ *
+ * @param isDrawn false to read the picture's pixels instead.
  */
 private fun featuredArtworkRequest(
     context: PlatformContext,
@@ -326,11 +328,15 @@ private fun featuredArtworkRequest(
     size: ArtworkSize,
     upgrade: Boolean,
     blur: ArtworkBlurTransformation? = null,
+    isDrawn: Boolean = true,
 ) = ImageRequest.Builder(context)
     .data(if (upgrade && uri != null) upgradeArtworkUrl(uri.toString(), size.width) else uri)
     .size(size.width, size.height)
     .scale(Scale.FILL)
-    .apply { if (blur != null) transformations(blur) }
+    // The blur reads the trimmed picture's pixels.
+    .transformations(
+        listOfNotNull(ArtworkTrimTransformation(isDrawn = isDrawn && blur == null), blur),
+    )
     .build()
 
 /**
@@ -561,7 +567,7 @@ fun FeaturedTitle(
         isPaused = slide?.from != null,
     )
     FeaturedPages(item = item, slide = slide, modifier = modifier, neighbors = neighbors) { page ->
-        TitleShade(shade = shades[page.art] ?: 0)
+        TitleShade(shade = shades[page.art] ?: Shade(0))
         TitleArt(
             item = page,
             modifier = Modifier.padding(
@@ -624,15 +630,18 @@ private fun TitleArt(item: ContinueWatchingItem, modifier: Modifier = Modifier) 
  * swallow.
  */
 @Composable
-private fun TitleShade(shade: Int) {
+private fun TitleShade(shade: Shade) {
     val color by animateColorAsState(
-        targetValue = Color(shade),
+        targetValue = Color(shade.color),
         animationSpec = tween(ARTWORK_CROSSFADE_MILLIS),
         label = "titleShade",
     )
     Spacer(
         modifier = Modifier
-            .size(FeaturedMetrics.titleShadeWidth, FeaturedMetrics.titleShadeHeight)
+            .size(
+                FeaturedMetrics.titleShadeWidth * shade.width,
+                FeaturedMetrics.titleShadeHeight * shade.height,
+            )
             .drawWithCache {
                 val shown = color
                 // A quarter of a circle, stretched into an ellipse.
@@ -676,12 +685,12 @@ private val TITLE_SHADE_STOPS = listOf(
 private fun rememberTitleShades(
     items: List<ContinueWatchingItem>,
     isPaused: Boolean,
-): Map<ShelfArt, Int> {
+): Map<ShelfArt, Shade> {
     val context = LocalPlatformContext.current
     val density = LocalDensity.current
     val artworkSize = rememberFeaturedArtworkSize()
     val titleArtSize = rememberTitleArtSize()
-    val shades = remember { mutableStateMapOf<ShelfArt, Int>() }
+    val shades = remember { mutableStateMapOf<ShelfArt, Shade>() }
     LaunchedEffect(items, isPaused, density) {
         if (isPaused) return@LaunchedEffect
         val left = with(density) { GlassLayout.appGridSideMargin.toPx() }
@@ -703,10 +712,11 @@ private suspend fun measureTitleShade(
     artworkSize: ArtworkSize,
     titleArtSize: ArtworkSize,
     titleTopLeft: Offset,
-): Int? {
+): Shade? {
     val artworkUri = art.artworkUri ?: return null
     val artwork = loadPixels(context) { upgrade ->
-        featuredArtworkRequest(context, artworkUri, artworkSize, upgrade).newBuilder()
+        featuredArtworkRequest(context, artworkUri, artworkSize, upgrade, isDrawn = false)
+            .newBuilder()
             .size(artworkSize.width / SHADE_SAMPLING, artworkSize.height / SHADE_SAMPLING)
     } ?: return null
     val titleArt = art.titleArtUri?.let { uri ->
@@ -738,11 +748,12 @@ private suspend fun measureTitleShade(
             width = (width / zoom).toInt().coerceIn(1, artwork.width - x),
             height = (height / zoom).toInt().coerceIn(1, artwork.height - y),
         )
-        // A title set in type is white.
-        val titlePixels = titleArt?.pixels()
-        if (titlePixels != null && readsOnItsOwn(titlePixels)) return@withContext 0
-        val title = if (titlePixels == null) 1f else titleLuminance(titlePixels)
-        titleShade(title, behind, artwork.pixels())
+        titleShadeFor(
+            titleArt = titleArt?.pixels(),
+            background = behind,
+            artwork = artwork.pixels(),
+            reach = (titleTopLeft.x + width) / (titleTopLeft.x + titleArtSize.width),
+        )
     }
 }
 

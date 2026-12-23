@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Featured pictures that an app publishes with black bands around them fill the screen.
+- Metallic titles stay readable over busy pictures.
+- The shade behind a title keeps the picture's colour instead of turning a pale sky gray, and is
+  only as wide as the title, so it stays off faces beside it.
+
 ## [1.1.0] - 2026-12-23
 
 ### Added

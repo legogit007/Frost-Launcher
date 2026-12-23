@@ -84,4 +84,79 @@ class TitleShadeTest {
         assertThat(titleLuminance(logo)).isWithin(0.001f).of(1f)
         assertThat(titleLuminance(pixels(0, alpha = 0))).isNull()
     }
+
+    /** Metallic lettering: dark edges, mid-toned faces, bright highlights. */
+    private val metallic = IntArray(100) {
+        when {
+            it < 20 -> argb(50)
+            it < 80 -> argb(130)
+            else -> argb(180)
+        }
+    }
+
+    @Test
+    fun metallicTitle_overBusyArt_isShadedUntilItsHighlightsRead() {
+        val busy = IntArray(100) { if (it < 40) argb(60) else argb(160) }
+
+        val shade = titleShadeFor(metallic, busy, busy).color
+
+        assertThat(shade ushr 24).isGreaterThan(50)
+        assertThat(contrastOver(180, 160, shade)).isAtLeast(2.9f)
+    }
+
+    @Test
+    fun metallicTitle_overEvenArt_getsNoShade() {
+        assertThat(titleShadeFor(metallic, pixels(200), pixels(120)).color).isEqualTo(0)
+    }
+
+    @Test
+    fun titleSetInType_isWhite() {
+        assertThat(titleShadeFor(null, pixels(230), pixels(120)).color).isNotEqualTo(0)
+        assertThat(titleShadeFor(null, pixels(40), pixels(120)).color).isEqualTo(0)
+    }
+
+    @Test
+    fun shadeOnPaleArt_takesTheArtworksColour_notGray() {
+        // A pale sky over golden desert.
+        val sky = IntArray(100) { 0xFFDCD7C8.toInt() }
+        val desert = IntArray(100) { 0xFF9E805A.toInt() }
+
+        val shade = titleShade(1f, sky, desert)
+
+        val opacity = (shade ushr 24) / 255f
+        val shaded = listOf(16, 8, 0).map {
+            (sky[0] shr it and 0xFF) * (1 - opacity) + (shade shr it and 0xFF) * opacity
+        }
+        val saturation = (shaded.max() - shaded.min()) / shaded.max()
+        assertThat(saturation).isAtLeast(0.2f)
+    }
+
+    @Test
+    fun shadeOnGrayArt_staysGray() {
+        val shade = titleShade(1f, pixels(240), pixels(180))
+
+        assertThat(shade shr 16 and 0xFF).isEqualTo(shade and 0xFF)
+    }
+
+    @Test
+    fun shade_isAsWideAsItsTitle_soItStaysOffFacesBesideIt() {
+        val pale = pixels(230)
+
+        val wide = titleShadeFor(pixels(250), pale, pale, reach = 1f)
+        val narrow = titleShadeFor(pixels(250), pale, pale, reach = 0.7f)
+
+        assertThat(wide.width).isWithin(0.001f).of(1f)
+        assertThat(narrow.width).isWithin(0.001f).of(0.7f)
+        assertThat(narrow.height).isWithin(0.001f).of(1f)
+    }
+
+    @Test
+    fun shadeOverBusyArt_isTighter_asItsEdgeDoesNotShow() {
+        val busy = IntArray(100) { if (it < 40) argb(60) else argb(160) }
+
+        val shade = titleShadeFor(metallic, busy, busy, reach = 0.7f)
+
+        assertThat(shade.width).isLessThan(0.7f)
+        assertThat(shade.height).isLessThan(1f)
+    }
 }
