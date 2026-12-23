@@ -25,20 +25,29 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.layer.setOutline
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -55,6 +64,7 @@ import app.frostlauncher.core.designsystem.GlassMotion
 import app.frostlauncher.core.designsystem.GlassTypography
 import app.frostlauncher.core.designsystem.LocalHomeGridMetrics
 import app.frostlauncher.core.designsystem.pt
+import app.frostlauncher.core.designsystem.rememberFocusSpring
 import app.frostlauncher.core.designsystem.rememberReduceMotion
 import app.frostlauncher.data.apps.AppArtwork
 import app.frostlauncher.data.apps.LaunchableApp
@@ -83,7 +93,7 @@ internal object AppTileMetrics {
  *   focused item expands.
  * @param showLabel false in the dock row, which shows no names, and when the user turned names
  *   off.
- * @param onLongClick holding Select; receives the tile's bounds at rest, in root pixels.
+ * @param onLongClick holding Select, or pressing Menu; receives the tile's bounds at rest, in root pixels.
  * @param isHeld keeps the focused look without focus, while this app's menu is open.
  * @param dimmed true while another app's menu is open: everything but the held app and its menu
  *   dims, to about 70%.
@@ -109,7 +119,7 @@ fun AppTile(
     val isFocused = hasFocus || isHeld
     val isPressed by interactionSource.collectIsPressedAsState()
     val reduceMotion = rememberReduceMotion()
-    val focusSpring = if (reduceMotion) GlassMotion.reducedFocusSpring else GlassMotion.focusSpring
+    val focusSpring = rememberFocusSpring()
 
     val scale by animateFloatAsState(
         targetValue = when {
@@ -145,13 +155,20 @@ fun AppTile(
         label = "tileIdleDim",
     )
     val swayPhase = remember { Animatable(0f) }
-    LaunchedEffect(isFocused, reduceMotion) {
-        if (isFocused && !reduceMotion) {
-            swayPhase.snapTo(0f)
-            swayPhase.animateTo(TWO_PI, GlassMotion.swayLoop)
+    LaunchedEffect(isFocused, reduceMotion, isIdle) {
+        if (isFocused && !reduceMotion && !isIdle) {
+            // On from wherever it last rested, so it never jumps.
+            swayPhase.snapTo(swayPhase.value % TWO_PI)
+            swayPhase.animateTo(swayPhase.value + TWO_PI, GlassMotion.swayLoop)
         }
-        // On blur the sway amplitude follows focusAmount down to zero, so the phase can rest.
+        // On blur the sway amplitude follows focusAmount down to zero, so the phase can rest. With
+        // inactivity it follows swayAmount: the tile levels out, and then nothing is redrawn.
     }
+    val swayAmount by animateFloatAsState(
+        targetValue = if (isFocused && isIdle) 0f else 1f,
+        animationSpec = GlassMotion.swaySettleSpring,
+        label = "tileSway",
+    )
 
     val placement = remember { TilePlacement() }
     val metrics = LocalHomeGridMetrics.current
@@ -169,7 +186,11 @@ fun AppTile(
                 // button service is one), each sway frame then re-checked the whole screen for
                 // accessibility events, about a fifth of the home screen's main-thread time at rest.
                 .drawWithContent {
-                    val sway = if (reduceMotion) 0f else GlassMotion.SWAY_DEGREES * focusAmount
+                    val sway = if (reduceMotion) {
+                        0f
+                    } else {
+                        GlassMotion.SWAY_DEGREES * focusAmount * swayAmount
+                    }
                     tileLayer.scaleX = scale
                     tileLayer.scaleY = scale
                     tileLayer.rotationY = sin(swayPhase.value) * sway
@@ -185,16 +206,26 @@ fun AppTile(
                     drawLayer(tileLayer)
                 }
                 .background(artwork?.tileColor?.let(::Color) ?: GlassColors.neutralTile)
-                .drawWithContent {
-                    drawContent()
-                    drawSpecularHighlight(
-                        strength = focusAmount.coerceIn(0f, 1f),
-                        phase = swayPhase.value,
-                        cornerRadius = metrics.tileCornerRadius,
-                    )
-                    if (idleDim > 0f) drawRect(Color.Black, alpha = idleDim)
+                .drawWithCache {
+                    val highlight = SpecularHighlight(this, metrics.tileCornerRadius)
+                    onDrawWithContent {
+                        drawContent()
+                        with(highlight) {
+                            draw(strength = focusAmount.coerceIn(0f, 1f), phase = swayPhase.value)
+                        }
+                        if (idleDim > 0f) drawRect(Color.Black, alpha = idleDim)
+                    }
                 }
                 .semantics { contentDescription = app.label }
+                // The remote's Menu button does what holding Select does. Presses only: a hold opens
+                // Quick Settings and never gets here (LauncherApp).
+                .onKeyEvent { event ->
+                    if (event.key != Key.Menu) return@onKeyEvent false
+                    if (event.type == KeyEventType.KeyUp) {
+                        placement.boundsInRoot()?.let(onLongClick)
+                    }
+                    true
+                }
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -262,39 +293,53 @@ private fun TileFillingIcon(artwork: AppArtwork) {
 
 /**
  * Light catching the tile's glass surface: a soft diagonal band that drifts with the sway, and a
- * rim that is brightest along the top edge.
+ * rim that is brightest along the top edge. Its brushes are made once for a tile's size; each
+ * frame only moves and fades them.
  */
-private fun ContentDrawScope.drawSpecularHighlight(
-    strength: Float,
-    phase: Float,
-    cornerRadius: Dp,
-) {
-    if (strength == 0f) return
+private class SpecularHighlight(scope: CacheDrawScope, cornerRadius: Dp) {
 
-    val bandCenter = size.width * (0.2f + 0.6f * (sin(phase) + 1f) / 2f)
-    val bandHalfWidth = size.width * 0.35f
-    drawRect(
-        brush = Brush.linearGradient(
-            0f to Color.Transparent,
-            0.5f to GlassColors.specular.copy(alpha = 0.18f * strength),
-            1f to Color.Transparent,
-            start = Offset(bandCenter - bandHalfWidth, 0f),
-            end = Offset(bandCenter + bandHalfWidth, size.height),
-        ),
-    )
+    private val size = scope.size
+    private val bandHalfWidth = size.width * 0.35f
 
-    val rimWidth = 1.5.dp.toPx()
-    val radius = cornerRadius.toPx() - rimWidth / 2f
-    drawRoundRect(
-        brush = Brush.verticalGradient(
-            0f to GlassColors.specular.copy(alpha = 0.55f * strength),
-            1f to GlassColors.specular.copy(alpha = 0.08f * strength),
-        ),
-        topLeft = Offset(rimWidth / 2f, rimWidth / 2f),
-        size = size.copy(width = size.width - rimWidth, height = size.height - rimWidth),
-        cornerRadius = CornerRadius(radius),
-        style = Stroke(width = rimWidth),
+    /** Centred on x 0; moved into place as it is drawn. */
+    private val band = Brush.linearGradient(
+        0f to Color.Transparent,
+        0.5f to GlassColors.specular.copy(alpha = 0.18f),
+        1f to Color.Transparent,
+        start = Offset(-bandHalfWidth, 0f),
+        end = Offset(bandHalfWidth, size.height),
     )
+    private val rim = Brush.verticalGradient(
+        0f to GlassColors.specular.copy(alpha = 0.55f),
+        1f to GlassColors.specular.copy(alpha = 0.08f),
+        startY = 0f,
+        endY = size.height,
+    )
+    private val rimWidth = with(scope) { 1.5.dp.toPx() }
+    private val rimRadius = CornerRadius(with(scope) { cornerRadius.toPx() } - rimWidth / 2f)
+    private val rimSize = Size(size.width - rimWidth, size.height - rimWidth)
+    private val rimStroke = Stroke(width = rimWidth)
+
+    fun DrawScope.draw(strength: Float, phase: Float) {
+        if (strength == 0f) return
+        val bandCenter = size.width * (0.2f + 0.6f * (sin(phase) + 1f) / 2f)
+        translate(left = bandCenter) {
+            drawRect(
+                brush = band,
+                topLeft = Offset(-bandCenter, 0f),
+                size = this@SpecularHighlight.size,
+                alpha = strength,
+            )
+        }
+        drawRoundRect(
+            brush = rim,
+            topLeft = Offset(rimWidth / 2f, rimWidth / 2f),
+            size = rimSize,
+            cornerRadius = rimRadius,
+            style = rimStroke,
+            alpha = strength,
+        )
+    }
 }
 
 private const val TWO_PI = (2 * PI).toFloat()

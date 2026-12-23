@@ -6,15 +6,45 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The remote's Menu button works on the home screen: press it for the selected app's menu, or
+  hold it for Quick Settings. On Fire TV, where the Home button never reaches Frost, this is the
+  way to open Quick Settings.
+- Quick Settings has Recent Apps, which also lists the apps opened from Frost when the Home button
+  service is off.
+
 ### Changed
 
+- Frost stops redrawing when nobody is using the remote: the selected app sways after a move, then
+  settles after 8 seconds.
+- The app menu, recent apps, More Info, the Sleep Timer list and Settings pages fade in or out
+  instead of cutting, and never hold up the remote. Reduce motion now covers all of them.
+- Every control answers a press the same way. Descriptions in Settings and the app menu are
+  larger, large titles are tighter, and values in Settings no longer shift when selected.
+- Solid panels, used where the TV can't blur, are lit from above like the glass.
 - Libraries and build tools are updated to their newest stable releases: Compose BOM 2026.12.00
-  (Compose 1.13.1), AndroidX Core 1.20.0, Activity 1.13.1, Coil 3.7.0 and Gradle 9.9.4.
+  (Compose 1.13.1), AndroidX Core 1.20.0, Activity 1.13.1, Coil 3.7.0, ZXing 3.6.0 and Gradle
+  9.9.4.
+
+### Fixed
+
+- More apps' Featured pictures are sharp: Frost now asks their image servers for a full-screen
+  picture instead of stretching the small one they publish.
+- Shows whose app supplies no title art get it from TMDB, with a matching picture, when "Look up
+  details online" is on and a TMDB key is set. Before, their title was set in plain type.
+- Details are found for series that an app publishes as a movie.
+- Shows with title art only in their original language use it, if it's in the same script as the
+  title on screen.
+- Pale titles stay readable over pale pictures: a soft shade darkens the corner behind them, only
+  as much as they need.
+- With solid panels, the dock no longer turns see-through while it slides.
+- Choosing Not now in the Home button message goes back to the apps, not the full-screen show.
 
 ### Security
 
 - The build-only floors for Bouncy Castle (1.87), Guava (33.8.0), Apache HttpClient (4.5.14),
-  Apache Commons Lang (3.22.0), jose4j (0.9.7) and Wire (6.4.7) are raised to their newest
+  Apache Commons Lang (3.22.0), jose4j (0.9.7) and Wire (7.2.2) are raised to their newest
   patched releases.
 
 ## [1.0.4] - 2026-12-12

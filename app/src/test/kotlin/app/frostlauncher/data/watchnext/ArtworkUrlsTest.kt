@@ -6,6 +6,27 @@ import org.junit.Test
 class ArtworkUrlsTest {
 
     @Test
+    fun shortWidthQueryIsRaisedToTarget() {
+        assertThat(upgradeArtworkUrl("https://x.test/art/16x9?fallback=standard&w=460", 1920))
+            .isEqualTo("https://x.test/art/16x9?fallback=standard&w=1920")
+        assertThat(upgradeArtworkUrl("https://x.test/a.jpg?w=480&h=270", 1920))
+            .isEqualTo("https://x.test/a.jpg?w=1920&h=1080")
+    }
+
+    @Test
+    fun widthInAnImageUploadPathIsRaisedToTarget() {
+        assertThat(upgradeArtworkUrl("https://x.test/image/upload/f_auto,w_544/a/1-h", 1920))
+            .isEqualTo("https://x.test/image/upload/f_auto,w_1920/a/1-h")
+        assertThat(upgradeArtworkUrl("https://x.test/image/upload/w_480,h_270,c_fill/a", 1920))
+            .isEqualTo("https://x.test/image/upload/w_1920,h_1080,c_fill/a")
+        listOf(
+            "https://x.test/image/upload/f_auto,w_1920/a/1-h",
+            "https://x.test/image/upload/f_auto/show_w_2/1-h",
+            "https://x.test/files/w_544/a.jpg",
+        ).forEach { url -> assertThat(upgradeArtworkUrl(url, 1920)).isEqualTo(url) }
+    }
+
+    @Test
     fun widthQueryIsRaisedToTarget() {
         val url = "https://images.example.test/image/abc123/0-16x9.jpg" +
             "?width=450"

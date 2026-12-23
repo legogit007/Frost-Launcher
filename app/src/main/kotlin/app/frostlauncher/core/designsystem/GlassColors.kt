@@ -7,6 +7,10 @@ object GlassColors {
     val primaryLabel: Color = Color.White
     val secondaryLabel: Color = Color.White.copy(alpha = 0.6f)
 
+    /** Text and glyphs on a focused control's white fill: near-black, and its quieter shade. */
+    val focusedContent: Color = Color(0xFF1C1C1E)
+    val focusedSecondary: Color = Color(0xFF4A4A50)
+
     /** Fallback tile color when an icon yields no usable palette. */
     val neutralTile: Color = Color(0xFF2C2C2E)
 

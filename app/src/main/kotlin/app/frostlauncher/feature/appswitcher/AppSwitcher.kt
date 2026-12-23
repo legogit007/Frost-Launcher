@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.IntSize
 import app.frostlauncher.R
 import app.frostlauncher.core.designsystem.GlassColors
 import app.frostlauncher.core.designsystem.GlassLayout
+import app.frostlauncher.core.designsystem.GlassMotion
 import app.frostlauncher.core.designsystem.GlassTypography
 import app.frostlauncher.core.designsystem.rememberReduceMotion
 import app.frostlauncher.data.apps.AppArtwork
@@ -90,6 +92,7 @@ import kotlinx.coroutines.flow.filter
  *   is under it needn't be drawn; false as it leaves.
  * @param closingApp the app being swiped away; its card rises off the screen and stays up while
  *   its App info page is open.
+ * @param isLeaving it was closed: it fades out without taking keys or focus, then calls [onGone].
  */
 @Composable
 fun AppSwitcher(
@@ -104,6 +107,8 @@ fun AppSwitcher(
     onStayHome: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    isLeaving: Boolean = false,
+    onGone: () -> Unit = {},
 ) {
     // The cards, oldest first, and the home screen last.
     val cards: List<LaunchableApp?> = remember(apps) { apps + null }
@@ -128,9 +133,15 @@ fun AppSwitcher(
         }
     }
     val appear = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        appear.animateTo(1f, appearSpring)
-        onCovering(true)
+    LaunchedEffect(isLeaving) {
+        if (isLeaving) {
+            onCovering(false)
+            appear.animateTo(0f, GlassMotion.exitSpec)
+            onGone()
+        } else {
+            appear.animateTo(1f, appearSpring)
+            onCovering(true)
+        }
     }
     DisposableEffect(Unit) { onDispose { onCovering(false) } }
     var homeSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -208,6 +219,7 @@ fun AppSwitcher(
                     else -> false
                 }
             }
+            .focusProperties { canFocus = !isLeaving }
             .focusable(),
     ) {
         cards.forEachIndexed { index, app ->

@@ -129,6 +129,7 @@ internal fun ContinueWatchingItem.episodeName(): String? {
  * in it on the right. Faded as one layer the size of the summary.
  *
  * @param focus how focused each button looks, 0–1.
+ * @param press how pressed the focused button looks, 0–1.
  */
 @Composable
 fun FeaturedSummary(
@@ -136,6 +137,7 @@ fun FeaturedSummary(
     alpha: () -> Float,
     focus: (FeaturedButton) -> Float,
     modifier: Modifier = Modifier,
+    press: () -> Float = { 0f },
 ) {
     val labels = rememberMetadataLabels()
     val parts = metadataParts(item, labels)
@@ -181,11 +183,13 @@ fun FeaturedSummary(
                     label = stringResource(resume.label),
                     icon = resume.icon,
                     focus = { focus(FeaturedButton.Resume) },
+                    press = press,
                 )
                 SummaryButton(
                     label = stringResource(R.string.featured_more_info),
                     icon = GlassIcons.info,
                     focus = { focus(FeaturedButton.MoreInfo) },
+                    press = press,
                 )
             }
             Spacer(Modifier.width(SummaryMetrics.columnSpacing))
@@ -265,16 +269,21 @@ internal fun resumeButtonOf(item: ContinueWatchingItem): ResumeButton = when {
  * shows state: the carousel around it takes focus and clicks.
  */
 @Composable
-private fun SummaryButton(label: String, icon: ImageVector, focus: () -> Float) {
+private fun SummaryButton(
+    label: String,
+    icon: ImageVector,
+    focus: () -> Float,
+    press: () -> Float,
+) {
     val painter = rememberVectorPainter(icon)
     val amount = { focus().coerceIn(0f, 1f) }
-    val content = { lerp(Color.White, SummaryMetrics.focusedContent, amount()) }
+    val content = { lerp(Color.White, GlassColors.focusedContent, amount()) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier
             .graphicsLayer {
-                val scale = 1f + (FOCUSED_BUTTON_SCALE - 1f) * focus()
+                val scale = 1f + (FOCUSED_BUTTON_SCALE - 1f) * focus() * (1f - press())
                 scaleX = scale
                 scaleY = scale
             }
@@ -335,7 +344,7 @@ private fun MetadataLine(parts: List<MetadataPart>) {
                 MetadataPart.Style.Filled -> BasicText(
                     text = part.text,
                     style = GlassTypography.caption2.copy(
-                        color = SummaryMetrics.focusedContent,
+                        color = GlassColors.focusedContent,
                         fontWeight = FontWeight.Bold,
                     ),
                     maxLines = 1,
@@ -488,7 +497,6 @@ private object SummaryMetrics {
     val buttonGlyphSize = 30.pt
     val buttonGlyphSpacing = 12.pt
     val buttonFill = Color.Black.copy(alpha = 0.45f)
-    val focusedContent = Color(0xFF1C1C1E)
     val columnSpacing = 40.pt
     val castWidth = 420.pt
     val metadataSpacing = 10.pt

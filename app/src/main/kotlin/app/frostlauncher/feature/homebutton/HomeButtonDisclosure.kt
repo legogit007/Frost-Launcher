@@ -1,5 +1,6 @@
 package app.frostlauncher.feature.homebutton
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -22,15 +23,18 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.frostlauncher.R
 import app.frostlauncher.core.designsystem.GlassButton
 import app.frostlauncher.core.designsystem.GlassColors
+import app.frostlauncher.core.designsystem.GlassMotion
 import app.frostlauncher.core.designsystem.GlassPanel
 import app.frostlauncher.core.designsystem.GlassTypography
 import app.frostlauncher.core.designsystem.pt
@@ -52,11 +56,16 @@ fun HomeButtonDisclosure(
     modifier: Modifier = Modifier,
 ) {
     val agree = remember { FocusRequester() }
-    LaunchedEffect(Unit) { agree.requestFocus() }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        agree.requestFocus()
+        appear.animateTo(1f, GlassMotion.contentFadeSpec)
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer { alpha = appear.value }
             .background(Color.Black.copy(alpha = SCRIM_ALPHA))
             .onPreviewKeyEvent { event ->
                 if (event.key != Key.Back) return@onPreviewKeyEvent false
@@ -87,16 +96,23 @@ fun HomeButtonDisclosure(
                     R.string.disclosure_point_restart,
                     R.string.disclosure_point_sleep,
                 ).forEach { point ->
-                    BasicText(
-                        text = "•  " + stringResource(point),
-                        style = GlassTypography.callout,
-                        modifier = Modifier.padding(start = 16.pt, top = 8.pt),
-                    )
+                    // Lines that wrap line up with the text, not the bullet.
+                    Row(modifier = Modifier.padding(start = 16.pt, top = 8.pt)) {
+                        BasicText(
+                            text = "•",
+                            style = GlassTypography.callout,
+                            modifier = Modifier.width(28.pt).clearAndSetSemantics {},
+                        )
+                        BasicText(
+                            text = stringResource(point),
+                            style = GlassTypography.callout,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(28.pt))
                 BasicText(
                     text = stringResource(R.string.disclosure_privacy),
-                    style = GlassTypography.caption1.copy(color = GlassColors.secondaryLabel),
+                    style = GlassTypography.bodyRegular.copy(color = GlassColors.secondaryLabel),
                 )
                 Spacer(Modifier.height(44.pt))
                 Row(

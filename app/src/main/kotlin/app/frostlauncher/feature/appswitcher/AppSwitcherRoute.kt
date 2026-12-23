@@ -1,6 +1,7 @@
 package app.frostlauncher.feature.appswitcher
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +18,8 @@ import kotlinx.coroutines.launch
  * The switcher wired to its [AppSwitcherViewModel] and [AppSwitcherCoordinator], while [request]
  * is open. [state] comes from the view model, collected by the launcher all along so the cards
  * are there the moment the switcher opens.
+ *
+ * @param isLeaving the request was closed; the switcher is fading out and then calls [onGone].
  */
 @Composable
 fun AppSwitcherRoute(
@@ -26,6 +29,8 @@ fun AppSwitcherRoute(
     coordinator: AppSwitcherCoordinator,
     homeLayer: GraphicsLayer,
     onCovering: (Boolean) -> Unit,
+    isLeaving: Boolean,
+    onGone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -39,8 +44,12 @@ fun AppSwitcherRoute(
         onPauseOrDispose {}
     }
 
+    // Opening an app makes it the newest; the row holds still while the switcher fades away.
+    val appsAtClose = remember(request) { arrayOf(state.apps) }
+    SideEffect { if (!isLeaving) appsAtClose[0] = state.apps }
+
     AppSwitcher(
-        apps = state.apps,
+        apps = if (isLeaving) appsAtClose[0] else state.apps,
         initialPackage = request.fromPackage,
         homeLayer = homeLayer,
         onCovering = onCovering,
@@ -64,6 +73,8 @@ fun AppSwitcherRoute(
             state.apps.firstOrNull { it.packageName == request.fromPackage }?.let(viewModel::open)
         },
         modifier = modifier,
+        isLeaving = isLeaving,
+        onGone = onGone,
     )
 }
 

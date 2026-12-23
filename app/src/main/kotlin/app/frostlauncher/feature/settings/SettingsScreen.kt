@@ -35,6 +35,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -42,6 +44,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import app.frostlauncher.R
 import app.frostlauncher.core.designsystem.GlassColors
 import app.frostlauncher.core.designsystem.GlassFrost
@@ -50,6 +53,7 @@ import app.frostlauncher.core.designsystem.GlassPanel
 import app.frostlauncher.core.designsystem.GlassTypography
 import app.frostlauncher.core.designsystem.MotionPreference
 import app.frostlauncher.core.designsystem.pt
+import app.frostlauncher.core.designsystem.rememberFadeIn
 import app.frostlauncher.data.settings.AppSort
 import app.frostlauncher.data.settings.AvatarStyle
 import app.frostlauncher.data.settings.ClockFormat
@@ -297,7 +301,13 @@ fun SettingsPage(
     navigation: SettingsNavigation,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
+    val fade = rememberFadeIn(target = navigation.category to navigation.subPage)
+    Column(
+        modifier = modifier.graphicsLayer {
+            alpha = fade.value
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        },
+    ) {
         val heading = when (navigation.subPage) {
             SubPage.HiddenApps -> stringResource(R.string.settings_hidden_apps)
             SubPage.Licenses -> stringResource(R.string.settings_licenses)
@@ -311,10 +321,12 @@ fun SettingsPage(
         )
         BasicText(
             text = uiState.message?.let { messageText(it) }.orEmpty(),
-            style = GlassTypography.caption1.copy(color = GlassColors.secondaryLabel),
+            style = GlassTypography.bodyRegular.copy(color = GlassColors.secondaryLabel),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(start = 32.pt, top = 8.pt, bottom = 8.pt)
-                .height(32.pt),
+                .height(36.pt),
         )
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(6.pt),

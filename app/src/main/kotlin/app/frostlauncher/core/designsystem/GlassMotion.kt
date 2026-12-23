@@ -2,6 +2,7 @@ package app.frostlauncher.core.designsystem
 
 import android.provider.Settings
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
@@ -26,7 +27,8 @@ import androidx.compose.ui.unit.dp
  * - Pressed: the item returns to its unfocused size, its shadow a little farther from the
  *   content than at rest, for instant feedback.
  * - After a period of inactivity, out-of-focus content dims and the focused item expands.
- * - The sway is meant to be almost unnoticeable.
+ * - The sway is meant to be almost unnoticeable, and it settles with inactivity: at rest nothing
+ *   moves and nothing is redrawn.
  * - Motion is brief, cancellable and optional ([rememberReduceMotion]).
  */
 object GlassMotion {
@@ -36,6 +38,9 @@ object GlassMotion {
 
     /** A pressed item is the same size as an unfocused one. */
     const val PRESSED_SCALE = 1f
+
+    /** A pressed row, too wide to grow with focus, gives a little instead. */
+    const val PRESSED_ROW_SCALE = 0.98f
 
     /** Shadow elevation of a focused tile. */
     val focusedElevation: Dp = 24.dp
@@ -73,6 +78,9 @@ object GlassMotion {
     /** Background dimming as focus leaves or returns to the Featured row. */
     val dimSpring: AnimationSpec<Float> = spring(stiffness = Spring.StiffnessLow)
 
+    /** The sway easing to rest with inactivity, and back with the next key press. */
+    val swaySettleSpring: AnimationSpec<Float> = spring(stiffness = Spring.StiffnessVeryLow)
+
     /** Drives the sway; a phase running 0 → 2π, read through sine. */
     val swayLoop: InfiniteRepeatableSpec<Float> = infiniteRepeatable(
         animation = tween(durationMillis = 6_400, easing = LinearEasing),
@@ -102,6 +110,18 @@ object GlassMotion {
     val featuredSlideSpec: AnimationSpec<Float> = tween(
         durationMillis = 550,
         easing = FastOutSlowInEasing,
+    )
+
+    /** Content replaced in place (a page, a list) fading in. */
+    val contentFadeSpec: AnimationSpec<Float> = tween(durationMillis = 180)
+
+    /**
+     * Something closing. Quicker than it opened, and only ever a picture: focus has already moved
+     * on, so the remote never waits for it.
+     */
+    val exitSpec: AnimationSpec<Float> = tween(
+        durationMillis = 120,
+        easing = FastOutLinearInEasing,
     )
 
     /** The full-screen Featured row's details fading in or out. */
@@ -135,6 +155,11 @@ object GlassMotion {
         stiffness = Spring.StiffnessMediumLow,
     )
 }
+
+/** [GlassMotion.focusSpring], without its overshoot when motion is reduced. */
+@Composable
+fun rememberFocusSpring(): AnimationSpec<Float> =
+    if (rememberReduceMotion()) GlassMotion.reducedFocusSpring else GlassMotion.focusSpring
 
 /**
  * True when motion should be reduced: the user chose [MotionPreference.Reduced], or turned

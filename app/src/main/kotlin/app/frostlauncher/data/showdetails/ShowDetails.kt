@@ -1,6 +1,7 @@
 package app.frostlauncher.data.showdetails
 
 import androidx.compose.runtime.Immutable
+import app.frostlauncher.data.watchnext.ShowArtUrls
 
 /**
  * What the full-screen Featured row's summary shows about a show or movie. Every field is
@@ -25,6 +26,8 @@ data class ShowDetails(
     val quality: String? = null,
     /** Where any of this came from, for the credits under More Info. */
     val sources: Set<DetailsSource> = emptySet(),
+    /** Title art with key art to draw it over, for apps that publish no title art. */
+    val art: ShowArtUrls? = null,
 ) {
     /**
      * These details with the gaps filled from [other]; what is already here wins. The app's own
@@ -44,6 +47,7 @@ data class ShowDetails(
             cast = cast.ifEmpty { other.cast },
             quality = quality ?: other.quality,
             sources = sources + other.sources,
+            art = art ?: other.art,
         )
     }
 }

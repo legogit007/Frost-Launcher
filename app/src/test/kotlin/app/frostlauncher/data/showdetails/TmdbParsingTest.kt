@@ -1,10 +1,65 @@
 package app.frostlauncher.data.showdetails
 
+import app.frostlauncher.data.watchnext.ShowArtUrls
 import com.google.common.truth.Truth.assertThat
 import org.json.JSONObject
 import org.junit.Test
 
 class TmdbParsingTest {
+
+    @Test
+    fun originalLanguage_countsOnlyWhenItsTitleIsInTheSameScript() {
+        fun languageOf(title: String, original: String) = TmdbParsing.readableOriginalLanguage(
+            JSONObject().put("name", title).put("original_name", original)
+                .put("original_language", "xx"),
+        )
+        assertThat(languageOf("The Quiet Orchard", "Sessiz Bahçe")).isEqualTo("xx")
+        assertThat(languageOf("The Quiet Orchard", "조용한 과수원")).isNull()
+        assertThat(languageOf("The Quiet Orchard", "Тихий сад")).isNull()
+        // Digits and punctuation belong to every script.
+        assertThat(languageOf("The Quiet Orchard", "1899!")).isEqualTo("xx")
+        assertThat(TmdbParsing.readableOriginalLanguage(JSONObject())).isNull()
+    }
+
+    @Test
+    fun aNetworkMatchesItsOwnApp() {
+        fun show(network: String) = JSONObject("""{"networks":[{"name":"$network"}]}""")
+        assertThat(TmdbParsing.isOnNetworkOf(show("QTV1"), "com.qtvplayer.tv")).isTrue()
+        assertThat(TmdbParsing.isOnNetworkOf(show("Channel 9"), "com.channel9.app")).isTrue()
+        assertThat(TmdbParsing.isOnNetworkOf(show("Network 10"), "com.qtvplayer.tv")).isFalse()
+        // Only at the start of a part of the package name.
+        assertThat(TmdbParsing.isOnNetworkOf(show("QTV1"), "com.myqtv.app")).isFalse()
+        // Too short to mean anything.
+        assertThat(TmdbParsing.isOnNetworkOf(show("TV 2"), "com.qtvplayer.tv")).isFalse()
+    }
+
+    @Test
+    fun showArt_pairsTitleArtWithTheBestTextlessBackdrop() {
+        val images = JSONObject(
+            """{"logos":[{"iso_639_1":"en","file_path":"/logo.png","vote_average":5}],
+               "backdrops":[
+                 {"iso_639_1":"en","file_path":"/titled.jpg","vote_average":9,"width":3840},
+                 {"iso_639_1":null,"file_path":"/small.jpg","vote_average":8,"width":1280},
+                 {"iso_639_1":null,"file_path":"/plain.jpg","vote_average":5,"width":1920},
+                 {"iso_639_1":null,"file_path":"/worse.jpg","vote_average":4,"width":3840}]}""",
+        )
+        assertThat(TmdbParsing.showArt(images, "en")).isEqualTo(
+            ShowArtUrls(
+                titleArtUrl = "https://image.tmdb.org/t/p/w500/logo.png",
+                artworkUrl = "https://image.tmdb.org/t/p/w1280/plain.jpg",
+            ),
+        )
+    }
+
+    @Test
+    fun showArt_needsBothTitleArtAndATextlessBackdrop() {
+        val noLogo = """{"backdrops":[{"file_path":"/plain.jpg","width":1920}]}"""
+        val onlyTitled = """{"logos":[{"iso_639_1":"en","file_path":"/logo.png"}],
+            "backdrops":[{"iso_639_1":"en","file_path":"/titled.jpg","width":3840}]}"""
+        listOf(noLogo, onlyTitled).forEach {
+            assertThat(TmdbParsing.showArt(JSONObject(it), "en")).isNull()
+        }
+    }
 
     @Test
     fun find_prefersAShow_thenAMovie_thenAnEpisodesShow() {
@@ -32,10 +87,10 @@ class TmdbParsingTest {
                 {"id":3,"name":"Quiet Orchard","original_name":"Quiet Orchard","popularity":50}
             ]}""",
         )
-        // "The" is ignored, so both 2 and 3 match; the more popular wins.
-        assertThat(TmdbParsing.searchResult(results, "The Quiet Orchard", isMovie = false))
-            .isEqualTo(TmdbParsing.Match(3, isMovie = false))
-        assertThat(TmdbParsing.searchResult(results, "Something Else", isMovie = false)).isNull()
+        // "The" is ignored, so both 2 and 3 match; the more popular comes first.
+        val named = TmdbParsing.searchResults(results, "The Quiet Orchard", isMovie = false)
+        assertThat(named.map { it.id }).containsExactly(3L, 2L).inOrder()
+        assertThat(TmdbParsing.searchResults(results, "Something Else", isMovie = false)).isEmpty()
     }
 
     @Test

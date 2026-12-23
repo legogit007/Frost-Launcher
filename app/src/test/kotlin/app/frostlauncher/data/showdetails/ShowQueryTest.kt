@@ -37,6 +37,7 @@ class ShowQueryTest {
                 isMovie = false,
                 season = 1,
                 episode = 1,
+                publisher = "com.example.player",
             ),
         )
     }

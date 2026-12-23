@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.edit
+import app.frostlauncher.data.watchnext.ShowArtUrls
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -58,6 +59,7 @@ fun interface HttpGet {
 /** Where the TMDB key is kept; replaceable in tests. */
 interface KeyStore {
     fun read(): String?
+
     fun write(value: String?)
 }
 
@@ -123,7 +125,8 @@ class OnlineShowDetailsRepository(
     override suspend fun lookUp(query: ShowQuery): ShowDetails? = lookups.withLock {
         if (!query.canLookUp) return null
         val tmdb = key.value
-        val cacheKey = digest("${query.cacheKey}|tmdb=${tmdb != null}")
+        // "art": answers kept before they carried title art are asked for again.
+        val cacheKey = digest("${query.cacheKey}|tmdb=${tmdb != null}|art2")
         cached(cacheKey)?.let { return it.details }
 
         val outcome = Outcome()
@@ -143,33 +146,39 @@ class OnlineShowDetailsRepository(
             tmdbJson("/3/find/$imdb", mapOf("external_source" to "imdb_id"), key, outcome)
                 ?.let(TmdbParsing::findResult)
         } ?: query.name?.let { name ->
-            val kinds = when (query.isMovie) {
-                true -> listOf(true)
-                false -> listOf(false)
-                null -> listOf(false, true)
-            }
+            // Some apps publish a series as a movie, so the other kind is tried too. The name
+            // must match exactly either way.
+            val kinds = if (query.isMovie == true) listOf(true, false) else listOf(false, true)
             kinds.firstNotNullOfOrNull { isMovie ->
                 val path = if (isMovie) "/3/search/movie" else "/3/search/tv"
                 tmdbJson(path, mapOf("query" to name, "include_adult" to "false"), key, outcome)
-                    ?.let { TmdbParsing.searchResult(it, name, isMovie) }
+                    ?.let { TmdbParsing.searchResults(it, name, isMovie) }
+                    ?.let { named -> choose(named, isMovie, query, key, outcome) }
             }
         } ?: return null
 
         val language = mapOf("language" to languageTag())
+        val images =
+            mapOf("include_image_language" to TmdbParsing.imageLanguages(locale().language))
         if (match.isMovie) {
             return tmdbJson(
                 "/3/movie/${match.id}",
-                language + ("append_to_response" to "release_dates,credits"),
+                language + images + ("append_to_response" to "release_dates,credits,images"),
                 key,
                 outcome,
-            )?.let { TmdbParsing.movie(it, country()) }
+            )?.let {
+                TmdbParsing.movie(it, country()).copy(art = showArt(it, match, key, outcome))
+            }
         }
         val show = tmdbJson(
             "/3/tv/${match.id}",
-            language + ("append_to_response" to "content_ratings,aggregate_credits"),
+            language + images +
+                ("append_to_response" to "content_ratings,aggregate_credits,images"),
             key,
             outcome,
-        )?.let { TmdbParsing.show(it, country()) } ?: return null
+        )?.let {
+            TmdbParsing.show(it, country()).copy(art = showArt(it, match, key, outcome))
+        } ?: return null
         val episode = if (query.season != null && query.episode != null) {
             tmdbJson(
                 "/3/tv/${match.id}/season/${query.season}/episode/${query.episode}",
@@ -181,6 +190,63 @@ class OnlineShowDetailsRepository(
             null
         }
         return withEpisode(show, episode)
+    }
+
+    /**
+     * Which of the results sharing a name is meant: the only one; the one movie from the
+     * published year; or the one show made for the publishing app's own network. Failing that,
+     * the most popular, marked as uncertain.
+     */
+    private suspend fun choose(
+        named: List<TmdbParsing.Named>,
+        isMovie: Boolean,
+        query: ShowQuery,
+        key: String,
+        outcome: Outcome,
+    ): TmdbParsing.Match? {
+        val mostPopular = named.firstOrNull() ?: return null
+        val certain = when {
+            named.size == 1 -> mostPopular
+
+            isMovie -> named.filter { query.year != null && it.year == query.year }.singleOrNull()
+
+            else -> query.publisher?.let { publisher ->
+                named.take(MAX_SAME_NAME).filter { show ->
+                    tmdbJson("/3/tv/${show.id}", emptyMap(), key, outcome)
+                        ?.let { TmdbParsing.isOnNetworkOf(it, publisher) } == true
+                }.singleOrNull()
+            }
+        }
+        return TmdbParsing.Match(
+            id = (certain ?: mostPopular).id,
+            isMovie = isMovie,
+            isCertain = certain != null,
+        )
+    }
+
+    /**
+     * Pictures only for a certain match: another show's would be worse than none. Some shows have
+     * title art only in the language they were made in, which is known only from [details]; that
+     * takes a request of its own.
+     */
+    private suspend fun showArt(
+        details: JSONObject,
+        match: TmdbParsing.Match,
+        key: String,
+        outcome: Outcome,
+    ): ShowArtUrls? {
+        if (!match.isCertain) return null
+        val language = locale().language
+        details.optJSONObject("images")?.let { TmdbParsing.showArt(it, language) }
+            ?.let { return it }
+        val original = TmdbParsing.readableOriginalLanguage(details)
+            ?.takeIf { it != language && it != "en" } ?: return null
+        return tmdbJson(
+            "/3/${if (match.isMovie) "movie" else "tv"}/${match.id}/images",
+            mapOf("include_image_language" to "$original,null"),
+            key,
+            outcome,
+        )?.let { TmdbParsing.showArt(it, original) }
     }
 
     private suspend fun lookUpTvMaze(query: ShowQuery, outcome: Outcome): ShowDetails? {
@@ -291,6 +357,9 @@ class OnlineShowDetailsRepository(
     private companion object {
         const val TAG = "ShowDetails"
         const val TVMAZE = "https://api.tvmaze.com"
+
+        /** How many shows of one name are checked for their network. */
+        const val MAX_SAME_NAME = 5
         const val SAVED_AT = "savedAt"
         const val DETAILS = "details"
         const val FOUND_LIFETIME_MILLIS = 7L * 24 * 60 * 60 * 1000

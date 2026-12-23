@@ -52,6 +52,7 @@ import app.frostlauncher.core.designsystem.GlassMotion
 import app.frostlauncher.core.designsystem.HomeGridMetrics
 import app.frostlauncher.core.designsystem.LocalHomeGridMetrics
 import app.frostlauncher.core.designsystem.pt
+import app.frostlauncher.core.designsystem.rememberLingering
 import app.frostlauncher.core.designsystem.rememberReduceMotion
 import app.frostlauncher.data.apps.AppArtwork
 import app.frostlauncher.data.apps.LaunchableApp
@@ -130,7 +131,7 @@ fun HomeRoute(
  * appears. With the dock up, the Featured row moves on to the next show by itself every few
  * seconds ([FeaturedAutoAdvance]), unless the user turned that off.
  *
- * Holding Select on an app opens its menu ([AppMenu]). In Edit Home Screen the held app moves
+ * Holding Select on an app, or pressing the remote's Menu button, opens its menu ([AppMenu]). In Edit Home Screen the held app moves
  * with the remote; Select keeps the new arrangement and Back puts it back.
  *
  * @param showHomeButtonNotice whether to say, under the clock, that the Home button service is off.
@@ -175,6 +176,7 @@ fun HomeScreen(
     val shelfBackdrop = rememberLayerBackdrop()
     val artBackdrop = rememberLayerBackdrop()
     val menu = state.menu
+    val lingeringMenu = rememberLingering(menu)
     val menuBackdrop = rememberLayerBackdrop()
 
     // Once focus leaves the first row, the Featured row recedes behind the grid. An open app menu
@@ -263,9 +265,15 @@ fun HomeScreen(
         },
     )
 
-    LaunchedEffect(state.inputCount) {
-        delay(GlassMotion.IDLE_TIMEOUT_MILLIS)
-        state.isIdle = true
+    IdleTimer(state)
+    // The disclosure keeps focus inside itself, so the apps can only take it once it has gone.
+    // Otherwise Android hands it to the first thing it finds, the full-screen Featured row.
+    var isPromptAnswerPending by remember { mutableStateOf(false) }
+    LaunchedEffect(showHomeButtonPrompt) {
+        if (!showHomeButtonPrompt && isPromptAnswerPending && !isQuickSettingsOpen) {
+            state.restoreFocus()
+        }
+        isPromptAnswerPending = showHomeButtonPrompt
     }
 
     Box(
@@ -281,7 +289,13 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (menu != null) Modifier.layerBackdrop(menuBackdrop) else Modifier),
+                .then(
+                    if (lingeringMenu.shown != null) {
+                        Modifier.layerBackdrop(menuBackdrop)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             // What the dock refracts: the background exactly as it shows around the dock, blur
             // and dimming included. Anything that changes here makes the dock's glass redraw that
@@ -478,14 +492,16 @@ fun HomeScreen(
                 }
             }
         }
-        if (menu != null) {
+        lingeringMenu.shown?.let { shownMenu ->
             fun closeMenuThen(action: (LaunchableApp) -> Unit) {
                 state.menu = null
                 state.restoreFocus()
-                action(menu.app)
+                action(shownMenu.app)
             }
             AppMenu(
-                request = menu,
+                request = shownMenu,
+                isClosing = lingeringMenu.isLeaving,
+                onClosed = lingeringMenu.onGone,
                 backdrop = menuBackdrop,
                 onEditHomeScreen = if (look.canEditOrder) {
                     { closeMenuThen(onEditHomeScreen) }
@@ -505,12 +521,22 @@ fun HomeScreen(
             HomeButtonDisclosure(
                 backdrop = artBackdrop,
                 onAgree = onHomeButtonPromptAgree,
-                onNotNow = {
-                    onHomeButtonPromptNotNow()
-                    state.restoreFocus()
-                },
+                onNotNow = onHomeButtonPromptNotNow,
             )
         }
+    }
+}
+
+/**
+ * Marks the home screen idle after [GlassMotion.IDLE_TIMEOUT_MILLIS] without input. On its own so
+ * a key press recomposes only this, not the home screen.
+ */
+@Composable
+private fun IdleTimer(state: HomeScreenState) {
+    val inputCount = state.inputCount
+    LaunchedEffect(inputCount) {
+        delay(GlassMotion.IDLE_TIMEOUT_MILLIS)
+        state.isIdle = true
     }
 }
 
@@ -778,6 +804,9 @@ private fun handleEditKey(
             if (event.type == KeyEventType.KeyUp) onCancel()
             true
         }
+
+        // No app menu while an app is being moved.
+        Key.Menu -> true
 
         else -> false
     }

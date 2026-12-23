@@ -67,6 +67,26 @@ object GlassIcons {
         }
     }
 
+    /** A card in front of another, for the recent-apps switcher. */
+    val recentApps: ImageVector = icon("Recent apps") {
+        stroked {
+            moveTo(5f, 8.5f)
+            lineTo(14f, 8.5f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 16f, 10.5f)
+            lineTo(16f, 17f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 14f, 19f)
+            lineTo(5f, 19f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 3f, 17f)
+            lineTo(3f, 10.5f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 5f, 8.5f)
+            close()
+            moveTo(8f, 5f)
+            lineTo(18.5f, 5f)
+            arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 21f, 7.5f)
+            lineTo(21f, 15f)
+        }
+    }
+
     /** A circle broken at the top by a vertical bar, for Power Off. */
     val power: ImageVector = icon("Power") {
         stroked {
@@ -427,6 +447,7 @@ private fun PathBuilder.halfCircleTo(radius: Float, x: Float, y: Float) {
 /** A gear outline centered on the 24-unit grid; each tooth has a flat top and sloped flanks. */
 private fun PathBuilder.gear(teeth: Int, outerRadius: Float, innerRadius: Float) {
     val step = 2 * PI / teeth
+
     fun point(angle: Double, radius: Float) =
         Pair(12f + radius * cos(angle).toFloat(), 12f + radius * sin(angle).toFloat())
 

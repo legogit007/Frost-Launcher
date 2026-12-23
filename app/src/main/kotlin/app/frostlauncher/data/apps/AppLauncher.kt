@@ -27,8 +27,16 @@ interface AppLauncher {
     fun openLink(packageName: String, link: String): Boolean
 }
 
-/** Starts activities with intents. */
-class IntentAppLauncher(private val context: Context) : AppLauncher {
+/**
+ * Starts activities with intents.
+ *
+ * @param onOpened hears the package of each app that opened. The recent-apps list also learns of
+ *   apps from the Home button service, but that is off until the user turns it on.
+ */
+class IntentAppLauncher(
+    private val context: Context,
+    private val onOpened: (packageName: String) -> Unit = {},
+) : AppLauncher {
 
     override fun launch(app: LaunchableApp) {
         start(
@@ -36,6 +44,7 @@ class IntentAppLauncher(private val context: Context) : AppLauncher {
                 .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
                 .setClassName(app.packageName, app.activityName)
                 .addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+            packageName = app.packageName,
             description = app.id,
         )
     }
@@ -54,13 +63,18 @@ class IntentAppLauncher(private val context: Context) : AppLauncher {
         // Another app's link must not pass on access to anything Frost can read.
         intent.clipData = null
         intent.flags = intent.flags and URI_GRANT_FLAGS.inv()
-        start(intent.setPackage(item.packageName), description = "${item.packageName}#${item.id}")
+        start(
+            intent.setPackage(item.packageName),
+            packageName = item.packageName,
+            description = "${item.packageName}#${item.id}",
+        )
     }
 
     override fun openLink(packageName: String, link: String): Boolean = start(
         Intent(Intent.ACTION_VIEW, link.toUri())
             .setPackage(packageName)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        packageName = packageName,
         description = "$packageName link",
     )
 
@@ -76,8 +90,10 @@ class IntentAppLauncher(private val context: Context) : AppLauncher {
     }
 
     /** Returns false if nothing could open [intent]. */
-    private fun start(intent: Intent, description: String): Boolean = try {
+    private fun start(intent: Intent, packageName: String, description: String): Boolean = try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Frost's own Settings is no app to go back to.
+        if (packageName != context.packageName) onOpened(packageName)
         true
     } catch (e: ActivityNotFoundException) {
         // Packages refresh on the package-removed broadcast; nothing to show the user.

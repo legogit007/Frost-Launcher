@@ -1,5 +1,6 @@
 package app.frostlauncher
 
+import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -22,10 +23,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.frostlauncher.core.designsystem.rememberLingering
+import app.frostlauncher.core.designsystem.rememberReduceMotion
 import app.frostlauncher.feature.appswitcher.AppSwitcherCoordinator
 import app.frostlauncher.feature.appswitcher.AppSwitcherRoute
 import app.frostlauncher.feature.appswitcher.AppSwitcherViewModel
@@ -33,6 +42,7 @@ import app.frostlauncher.feature.home.HomeRoute
 import app.frostlauncher.feature.home.rememberHomeScreenState
 import app.frostlauncher.feature.quicksettings.QuickSettingsCoordinator
 import app.frostlauncher.feature.quicksettings.QuickSettingsRoute
+import app.frostlauncher.system.MenuKey
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.drop
@@ -56,6 +66,7 @@ fun LauncherApp(
     val backdrop = rememberLayerBackdrop()
     val isQuickSettingsOpen by quickSettings.isOpenInLauncher.collectAsStateWithLifecycle()
     val switcherRequest by appSwitcher.request.collectAsStateWithLifecycle()
+    val lingeringSwitcher = rememberLingering(switcherRequest)
     val switcherViewModel: AppSwitcherViewModel = viewModel(factory = AppSwitcherViewModel.Factory)
     val switcherState by switcherViewModel.uiState.collectAsStateWithLifecycle()
     val homeLayer = rememberGraphicsLayer()
@@ -83,6 +94,8 @@ fun LauncherApp(
             quickSettings.closeInLauncher()
         }
     }
+    // Quick Settings takes the app menu's place: under it, the menu would be left without focus.
+    LaunchedEffect(isQuickSettingsOpen) { if (isQuickSettingsOpen) homeState.menu = null }
     // Home closes Quick Settings first; HomeRoute also returns the grid to the top.
     LaunchedEffect(homePresses) { quickSettings.closeInLauncher() }
     // When Quick Settings closes, hand focus back to the tile that had it.
@@ -93,12 +106,40 @@ fun LauncherApp(
             .collect { homeState.restoreFocus() }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // The remote's Menu button, for remotes whose Home button never reaches Frost (Fire TV): hold
+    // it for Quick Settings, press it for the focused app's menu (the app's tile answers that), or
+    // to close Quick Settings.
+    val menuKey = remember { MenuKey(ViewConfiguration.getLongPressTimeout().toLong()) }
+
+    fun onMenuKey(event: KeyEvent): Boolean {
+        if (event.key != Key.Menu) return false
+        if (appSwitcher.request.value != null) return true
+        val heldMillis = event.nativeKeyEvent.run { eventTime - downTime }
+        if (event.type == KeyEventType.KeyDown) {
+            val isHold = menuKey.onDown(event.nativeKeyEvent.repeatCount, heldMillis)
+            if (isHold) quickSettings.toggleInLauncher()
+            return true
+        }
+        when (menuKey.onUp(heldMillis)) {
+            MenuKey.Release.Press -> {
+                if (!quickSettings.isOpenInLauncher.value) return false
+                quickSettings.closeInLauncher()
+            }
+
+            MenuKey.Release.Hold -> quickSettings.toggleInLauncher()
+
+            MenuKey.Release.None -> Unit
+        }
+        return true
+    }
+
+    val reduceMotion = rememberReduceMotion()
+    Box(modifier = Modifier.fillMaxSize().onPreviewKeyEvent(::onMenuKey)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
-                    if (switcherRequest == null) {
+                    if (lingeringSwitcher.shown == null) {
                         drawContent()
                     } else {
                         homeLayer.record { this@drawWithContent.drawContent() }
@@ -115,8 +156,16 @@ fun LauncherApp(
         }
         AnimatedVisibility(
             visible = isQuickSettingsOpen,
-            enter = slideInHorizontally(panelSpring) { it / PANEL_TRAVEL_DIVISOR } + fadeIn(),
-            exit = slideOutHorizontally(panelSpring) { it / PANEL_TRAVEL_DIVISOR } + fadeOut(),
+            enter = if (reduceMotion) {
+                fadeIn()
+            } else {
+                slideInHorizontally(panelSpring) { it / PANEL_TRAVEL_DIVISOR } + fadeIn()
+            },
+            exit = if (reduceMotion) {
+                fadeOut()
+            } else {
+                slideOutHorizontally(panelSpring) { it / PANEL_TRAVEL_DIVISOR } + fadeOut()
+            },
         ) {
             BackHandler { quickSettings.closeInLauncher() }
             QuickSettingsRoute(
@@ -126,7 +175,7 @@ fun LauncherApp(
                 holdsFocus = { quickSettings.isOpenInLauncher.value },
             )
         }
-        switcherRequest?.let { request ->
+        lingeringSwitcher.shown?.let { request ->
             key(request) {
                 AppSwitcherRoute(
                     request = request,
@@ -135,6 +184,8 @@ fun LauncherApp(
                     coordinator = appSwitcher,
                     homeLayer = homeLayer,
                     onCovering = { isHomeCovered = it },
+                    isLeaving = lingeringSwitcher.isLeaving,
+                    onGone = lingeringSwitcher.onGone,
                 )
             }
         }

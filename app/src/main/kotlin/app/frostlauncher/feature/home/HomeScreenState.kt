@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,16 +29,14 @@ class HomeScreenState(val gridState: LazyGridState) {
         internal set
 
     /** True while focus is in the first row, where the Featured row is fully visible. */
-    val isTopRowFocused: Boolean
-        get() = focusedIndex < columns
+    val isTopRowFocused: Boolean by derivedStateOf { focusedIndex < columns }
 
     /** True while an app is being moved in Edit Home Screen. */
     var isEditing by mutableStateOf(false)
         internal set
 
     /** True while focus rests in the dock row with the Featured row above it (not editing). */
-    val isAtDock: Boolean
-        get() = isTopRowFocused && !isEditing
+    val isAtDock: Boolean by derivedStateOf { isTopRowFocused && !isEditing }
 
     /** True while Home is ending Edit Home Screen to return to the top. */
     internal var isLeavingForTop = false

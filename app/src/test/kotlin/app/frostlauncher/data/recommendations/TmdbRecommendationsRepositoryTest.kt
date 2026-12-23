@@ -2,6 +2,7 @@ package app.frostlauncher.data.recommendations
 
 import app.frostlauncher.data.showdetails.HttpGet
 import app.frostlauncher.data.showdetails.HttpResponse
+import app.frostlauncher.data.showdetails.TmdbParsing
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
@@ -35,6 +36,22 @@ class TmdbRecommendationsRepositoryTest {
         locale = { Locale.forLanguageTag("fr-FR") },
         ioDispatcher = StandardTestDispatcher(testScheduler),
     )
+
+    @Test
+    fun logo_fallsBackToTheOriginalLanguage_inTheSameRequest() = runTest {
+        http.respond(
+            "/3/trending/all/day",
+            """{"results":[{"id":7,"media_type":"tv","name":"The Quiet Orchard",
+                "original_name":"Sessiz Bahçe","original_language":"tr",
+                "backdrop_path":"/b.jpg"}]}""",
+        )
+        http.respond("/3/tv/7/images", """{"logos":[{"iso_639_1":"tr","file_path":"/t.png"}]}""")
+
+        val picks = repository().picks(DAY, count = 1)
+
+        assertThat(picks.single().logoUrl).isEqualTo("https://image.tmdb.org/t/p/w500/t.png")
+        assertThat(http.requested.last()).contains("include_image_language=fr%2Cen%2Cnull%2Ctr&")
+    }
 
     @Test
     fun candidates_keepSeriesAndMoviesWithLandscapeArt_inTmdbsOrder() {
@@ -75,16 +92,16 @@ class TmdbRecommendationsRepositoryTest {
             Triple("fr", "/fr-high.png", 4.0),
             Triple("fr", "/fr-best.svg", 9.0),
         )
-        assertThat(TmdbTrending.logo(all, "fr")).isEqualTo("$base/fr-high.png")
+        assertThat(TmdbParsing.titleArtUrl(all, "fr")).isEqualTo("$base/fr-high.png")
 
         val english = logos(Triple(null, "/none.png", 9.0), Triple("en", "/en.png", 1.0))
-        assertThat(TmdbTrending.logo(english, "fr")).isEqualTo("$base/en.png")
+        assertThat(TmdbParsing.titleArtUrl(english, "fr")).isEqualTo("$base/en.png")
 
         val noText = logos(Triple(null, "/none.png", 1.0), Triple("de", "/de.png", 9.0))
-        assertThat(TmdbTrending.logo(noText, "fr")).isEqualTo("$base/none.png")
+        assertThat(TmdbParsing.titleArtUrl(noText, "fr")).isEqualTo("$base/none.png")
 
-        assertThat(TmdbTrending.logo(logos(Triple("de", "/de.png", 9.0)), "fr")).isNull()
-        assertThat(TmdbTrending.logo(JSONObject(), "fr")).isNull()
+        assertThat(TmdbParsing.titleArtUrl(logos(Triple("de", "/de.png", 9.0)), "fr")).isNull()
+        assertThat(TmdbParsing.titleArtUrl(JSONObject(), "fr")).isNull()
     }
 
     @Test
