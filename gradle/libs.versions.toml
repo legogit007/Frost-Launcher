@@ -13,7 +13,7 @@ coroutines = "1.11.0"
 # java.time on Android 7 (API 24–25).
 desugarJdkLibs = "2.1.5"
 # QR codes for crash reports. Maintenance mode upstream; the encoder is small and stable.
-zxing = "3.5.4"
+zxing = "3.6.0"
 junit = "4.13.2"
 # Baseline Profiles: the Gradle plugin and Macrobenchmark ship together.
 benchmark = "1.5.0"
