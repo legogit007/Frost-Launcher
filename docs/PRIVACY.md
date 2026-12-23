@@ -36,7 +36,8 @@ app includes), Frost asks:
 
 Each request contains the show's name or ID, the season and episode number, and your device's
 language and country (for the right language and age rating). It doesn't contain anything else
-about you, your account or your device. Those services' own privacy policies apply to what they
+about you, your account or your device. For shows whose app supplies no title art, the title art
+and background picture are downloaded from TMDB's image server. Those services' own privacy policies apply to what they
 receive. Turning the setting off stops all such requests. Removing the key, or "Reset all
 settings", deletes the key from the device.
 
@@ -46,7 +47,7 @@ Settings › Home Screen › Recommendations shows 4 series and movies trending 
 your shows in the Featured row. It does nothing until you enter your own TMDB API key (Settings ›
 Show Details), and nothing while Continue watching is off. Once a day, Frost asks TMDB
 (themoviedb.org) for today's trending list and for each pick's title image. Each request contains
-only your key and your device's language: nothing about what you watch, your account or your
+only your key, your device's language and the language the title was made in: nothing about what you watch, your account or your
 device. The images are downloaded from TMDB's image server. The day's list is kept in the app's
 cache on the device and replaced the next day. Selecting a recommendation opens your TV's own
 search for its title; Frost sends nothing for that. Turning Recommendations off, or removing the
@@ -67,8 +68,9 @@ you turn it on, and Frost explains it first and asks for your agreement. When on
 The service receives Home button presses and a notice each time an app's window opens, which
 names only the app (and, for the TV's own home screen, which of its screens opened). From these
 it keeps a list of up to ten apps you opened since the TV started, in memory only, for the
-recent apps list; it is gone when the TV restarts or the service stops. The same notices show
-when the TV's own home screen opens, for "Open Frost after restart". It is configured so that it
+recent apps list; it is gone when the TV restarts or Frost stops. Apps you open from Frost itself
+join the same list, even with the service off. The same notices show when the TV's own home screen
+opens, for "Open Frost after restart". It is configured so that it
 can't read what's on screen, and it doesn't see what you type. Nothing it handles is saved or
 sent anywhere. You can turn it off any time in Android Settings › Accessibility.
 

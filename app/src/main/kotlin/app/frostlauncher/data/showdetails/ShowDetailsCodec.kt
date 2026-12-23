@@ -1,5 +1,6 @@
 package app.frostlauncher.data.showdetails
 
+import app.frostlauncher.data.watchnext.ShowArtUrls
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -16,6 +17,10 @@ internal object ShowDetailsCodec {
         put(CAST, JSONArray(details.cast))
         details.quality?.let { put(QUALITY, it) }
         put(SOURCES, JSONArray(details.sources.map { it.name }))
+        details.art?.let {
+            put(TITLE_ART, it.titleArtUrl)
+            put(ARTWORK, it.artworkUrl)
+        }
     }
 
     fun decode(json: JSONObject): ShowDetails = ShowDetails(
@@ -30,6 +35,9 @@ internal object ShowDetailsCodec {
         sources = json.optJSONArray(SOURCES)?.strings().orEmpty()
             .mapNotNull { name -> DetailsSource.entries.firstOrNull { it.name == name } }
             .toSet(),
+        art = json.text(TITLE_ART)?.let { titleArt ->
+            json.text(ARTWORK)?.let { artwork -> ShowArtUrls(titleArt, artwork) }
+        },
     )
 
     private fun JSONArray.strings(): List<String> =
@@ -44,4 +52,6 @@ internal object ShowDetailsCodec {
     private const val CAST = "cast"
     private const val QUALITY = "quality"
     private const val SOURCES = "sources"
+    private const val TITLE_ART = "titleArt"
+    private const val ARTWORK = "artwork"
 }

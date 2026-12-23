@@ -1,7 +1,9 @@
 package app.frostlauncher.feature.home
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -9,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +76,8 @@ import app.frostlauncher.core.designsystem.GlassMotion
 import app.frostlauncher.core.designsystem.GlassTypography
 import app.frostlauncher.core.designsystem.LocalHomeGridMetrics
 import app.frostlauncher.core.designsystem.pt
+import app.frostlauncher.core.designsystem.rememberFocusSpring
+import app.frostlauncher.data.showdetails.ShowDetails
 import app.frostlauncher.data.watchnext.ShowArtUrls
 import app.frostlauncher.data.watchnext.WatchNextItem
 import app.frostlauncher.data.watchnext.displayTitle
@@ -81,13 +87,18 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import coil3.request.transformations
 import coil3.size.Scale
 import coil3.size.Size as CoilSize
+import coil3.toBitmap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The selected show's artwork, full screen behind everything and undimmed: only the dock's own
@@ -399,10 +410,14 @@ internal fun WatchNextItem.publishedArt() = ShelfArt(
  * with the logo baked in ([knownShowArt]): textless key art filling the screen, sides cropped,
  * and the title art at the top left, as for every other app.
  *
+ * Where the app published no title art at all and lookups online found some
+ * ([ShowDetails.art]), that pair is drawn instead, once it has loaded; until then the published
+ * art shows.
+ *
  * The two are used only together, since either alone would show the title twice or not at all;
  * if either fails, the published art stays. Both are loaded with the exact requests that draw
- * them, so once checked they are already in the memory cache. While checking, the item draws
- * nothing, as while any artwork loads, so the baked-in logo never flashes in first.
+ * them, so once checked they are already in the memory cache. While checking a known server, the
+ * item draws nothing, as while any artwork loads, so the baked-in logo never flashes in first.
  */
 @Composable
 fun rememberShowArt(items: List<ContinueWatchingItem>): List<ContinueWatchingItem> {
@@ -411,20 +426,29 @@ fun rememberShowArt(items: List<ContinueWatchingItem>): List<ContinueWatchingIte
     val titleArtSize = rememberTitleArtSize()
     val candidates = remember(items, artworkSize) {
         items.map { item ->
-            item to item.art.artworkUri?.let { uri ->
+            val fromApp = item.art.artworkUri?.let { uri ->
                 knownShowArt(
                     posterUrl = uri.toString(),
                     titleArtWidthPx = artworkSize.width,
                     artworkHeightPx = artworkSize.height,
                 )
             }
+            val online = item.details.art.takeIf { item.art.titleArtUri == null }
+            item to when {
+                fromApp != null -> ShowArtCandidate(fromApp, isFromApp = true)
+                online != null -> ShowArtCandidate(online, isFromApp = false)
+                else -> null
+            }
         }
     }
     // Whether each set loaded; kept while the home screen is composed, so it's checked once.
-    val loaded = remember { mutableStateMapOf<ShowArtUrls, Boolean>() }
+    val loaded = remember { mutableStateMapOf<ShowArtCandidate, Boolean>() }
     LaunchedEffect(candidates, titleArtSize) {
         val imageLoader = SingletonImageLoader.get(context)
-        candidates.mapNotNull { it.second }.distinct().filter { it !in loaded }.forEach { urls ->
+        val unchecked = candidates.mapNotNull { it.second }.distinct()
+            .filter { it !in loaded }
+        unchecked.forEach { candidate ->
+            val urls = candidate.urls
             launch {
                 val artwork = async {
                     imageLoader.execute(
@@ -443,33 +467,33 @@ fun rememberShowArt(items: List<ContinueWatchingItem>): List<ContinueWatchingIte
                             urls.titleArtUrl.toUri(),
                             titleArtSize,
                             upgrade = true,
-                            trim = true,
+                            trim = candidate.isFromApp,
                         ),
                     )
                 }
-                loaded[urls] = artwork.await() is SuccessResult &&
+                loaded[candidate] = artwork.await() is SuccessResult &&
                     titleArt.await() is SuccessResult
             }
         }
     }
     val resolved by remember(candidates) {
         derivedStateOf {
-            candidates.map { (item, urls) ->
-                when (urls?.let { loaded[it] }) {
+            candidates.map { (item, candidate) ->
+                when (candidate?.let { loaded[it] }) {
                     true -> item.copy(
                         art = ShelfArt(
-                            artworkUri = urls.artworkUrl.toUri(),
-                            titleArtUri = urls.titleArtUrl.toUri(),
-                            trimTitleArt = true,
+                            artworkUri = candidate.urls.artworkUrl.toUri(),
+                            titleArtUri = candidate.urls.titleArtUrl.toUri(),
+                            trimTitleArt = candidate.isFromApp,
                         ),
                     )
 
                     false -> item
 
-                    null -> if (urls == null) {
-                        item
-                    } else {
+                    null -> if (candidate?.isFromApp == true) {
                         item.copy(art = ShelfArt(null, null, isPending = true))
+                    } else {
+                        item
                     }
                 }
             }
@@ -477,6 +501,13 @@ fun rememberShowArt(items: List<ContinueWatchingItem>): List<ContinueWatchingIte
     }
     return resolved
 }
+
+/**
+ * Art that may replace what an app published. [isFromApp]: from the app's own image server, whose
+ * title art is a padded canvas and whose published key art has the logo baked in; otherwise found
+ * online.
+ */
+private data class ShowArtCandidate(val urls: ShowArtUrls, val isFromApp: Boolean)
 
 /**
  * [items] with each recommendation's TMDB backdrop and title art as its art. Kept as plain URLs
@@ -525,7 +556,12 @@ fun FeaturedTitle(
     modifier: Modifier = Modifier,
     neighbors: List<ContinueWatchingItem> = emptyList(),
 ) {
+    val shades = rememberTitleShades(
+        items = remember(item, neighbors) { listOf(item) + neighbors },
+        isPaused = slide?.from != null,
+    )
     FeaturedPages(item = item, slide = slide, modifier = modifier, neighbors = neighbors) { page ->
+        TitleShade(shade = shades[page.art] ?: 0)
         TitleArt(
             item = page,
             modifier = Modifier.padding(
@@ -582,6 +618,157 @@ private fun TitleArt(item: ContinueWatchingItem, modifier: Modifier = Modifier) 
         )
     }
 }
+
+/**
+ * A soft shade ([titleShade]) in the top left corner, behind a title the artwork would otherwise
+ * swallow.
+ */
+@Composable
+private fun TitleShade(shade: Int) {
+    val color by animateColorAsState(
+        targetValue = Color(shade),
+        animationSpec = tween(ARTWORK_CROSSFADE_MILLIS),
+        label = "titleShade",
+    )
+    Spacer(
+        modifier = Modifier
+            .size(FeaturedMetrics.titleShadeWidth, FeaturedMetrics.titleShadeHeight)
+            .drawWithCache {
+                val shown = color
+                // A quarter of a circle, stretched into an ellipse.
+                val side = size.height
+                val stops = TITLE_SHADE_STOPS.map { (stop, strength) ->
+                    stop to shown.copy(alpha = shown.alpha * strength)
+                }
+                val brush = Brush.radialGradient(
+                    *stops.toTypedArray(),
+                    center = Offset.Zero,
+                    radius = side,
+                )
+                onDrawBehind {
+                    if (shown.alpha > 0f) {
+                        scale(scaleX = size.width / side, scaleY = 1f, pivot = Offset.Zero) {
+                            drawRect(brush, size = Size(side, side))
+                        }
+                    }
+                }
+            },
+    )
+}
+
+/** Even behind the whole title art box, then easing out so the shade has no visible edge. */
+private val TITLE_SHADE_STOPS = listOf(
+    0f to 1f,
+    0.5f to 1f,
+    0.6f to 0.9f,
+    0.7f to 0.65f,
+    0.8f to 0.35f,
+    0.9f to 0.1f,
+    1f to 0f,
+)
+
+/**
+ * The shade each of [items]' titles needs ([titleShade]), measured once per picture and title.
+ * Nothing is measured while [isPaused], so a slide has the device to itself; the next show was
+ * measured before it, as a neighbour.
+ */
+@Composable
+private fun rememberTitleShades(
+    items: List<ContinueWatchingItem>,
+    isPaused: Boolean,
+): Map<ShelfArt, Int> {
+    val context = LocalPlatformContext.current
+    val density = LocalDensity.current
+    val artworkSize = rememberFeaturedArtworkSize()
+    val titleArtSize = rememberTitleArtSize()
+    val shades = remember { mutableStateMapOf<ShelfArt, Int>() }
+    LaunchedEffect(items, isPaused, density) {
+        if (isPaused) return@LaunchedEffect
+        val left = with(density) { GlassLayout.appGridSideMargin.toPx() }
+        val top = with(density) { GlassLayout.featuredTitleTop.toPx() }
+        items.map { it.art }.distinct()
+            .filter { it !in shades && !it.isPending }
+            .forEach { art ->
+                measureTitleShade(context, art, artworkSize, titleArtSize, Offset(left, top))
+                    ?.let { shades[art] = it }
+            }
+    }
+    return shades
+}
+
+/** The shade for one show, from small copies of its pictures; null if either doesn't load. */
+private suspend fun measureTitleShade(
+    context: PlatformContext,
+    art: ShelfArt,
+    artworkSize: ArtworkSize,
+    titleArtSize: ArtworkSize,
+    titleTopLeft: Offset,
+): Int? {
+    val artworkUri = art.artworkUri ?: return null
+    val artwork = loadPixels(context) { upgrade ->
+        featuredArtworkRequest(context, artworkUri, artworkSize, upgrade).newBuilder()
+            .size(artworkSize.width / SHADE_SAMPLING, artworkSize.height / SHADE_SAMPLING)
+    } ?: return null
+    val titleArt = art.titleArtUri?.let { uri ->
+        loadPixels(context) { upgrade ->
+            titleArtRequest(context, uri, titleArtSize, upgrade, art.trimTitleArt).newBuilder()
+        } ?: return null
+    }
+    return withContext(Dispatchers.Default) {
+        // The title's place on screen, then in the artwork, which fills the screen cropped.
+        val fit = titleArt?.let {
+            minOf(
+                titleArtSize.width / it.width.toFloat(),
+                titleArtSize.height / it.height.toFloat(),
+            )
+        }
+        val width = if (fit != null) titleArt.width * fit else titleArtSize.width.toFloat()
+        val height = if (fit != null) titleArt.height * fit else titleArtSize.height.toFloat()
+        val zoom = maxOf(
+            artworkSize.width / artwork.width.toFloat(),
+            artworkSize.height / artwork.height.toFloat(),
+        )
+        val cropX = (artwork.width * zoom - artworkSize.width) / 2
+        val cropY = (artwork.height * zoom - artworkSize.height) / 2
+        val x = ((titleTopLeft.x + cropX) / zoom).toInt().coerceIn(0, artwork.width - 1)
+        val y = ((titleTopLeft.y + cropY) / zoom).toInt().coerceIn(0, artwork.height - 1)
+        val behind = artwork.pixels(
+            x = x,
+            y = y,
+            width = (width / zoom).toInt().coerceIn(1, artwork.width - x),
+            height = (height / zoom).toInt().coerceIn(1, artwork.height - y),
+        )
+        // A title set in type is white.
+        val titlePixels = titleArt?.pixels()
+        if (titlePixels != null && readsOnItsOwn(titlePixels)) return@withContext 0
+        val title = if (titlePixels == null) 1f else titleLuminance(titlePixels)
+        titleShade(title, behind, artwork.pixels())
+    }
+}
+
+/**
+ * A bitmap whose pixels can be read, from the upgraded address or else the app's own, as when
+ * drawing. Kept out of the memory cache, where it would replace the full-size picture.
+ */
+private suspend fun loadPixels(
+    context: PlatformContext,
+    request: (upgrade: Boolean) -> ImageRequest.Builder,
+): Bitmap? = listOf(true, false).firstNotNullOfOrNull { upgrade ->
+    val result = SingletonImageLoader.get(context).execute(
+        request(upgrade).memoryCachePolicy(CachePolicy.DISABLED).allowHardware(false).build(),
+    )
+    (result as? SuccessResult)?.image?.toBitmap()
+}
+
+private fun Bitmap.pixels(
+    x: Int = 0,
+    y: Int = 0,
+    width: Int = this.width,
+    height: Int = this.height,
+): IntArray = IntArray(width * height).also { getPixels(it, 0, width, x, y, width, height) }
+
+/** The artwork is measured at an eighth of its size. */
+private const val SHADE_SAMPLING = 8
 
 /** [TitleArt] attempts: 0 = upgraded URL, 1 = the app's own URL, then give up on the logo. */
 private const val LOGO_FAILED = 2
@@ -684,14 +871,29 @@ fun FeaturedCarousel(
     LaunchedEffect(isFocused) { if (!isFocused) setMoreInfo(false) }
     BackHandler(enabled = isMoreInfoOpen) { setMoreInfo(false) }
 
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val focusSpring = rememberFocusSpring()
+    val press by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = focusSpring,
+        label = "buttonPress",
+    )
+    // More Info and the summary under it trade places.
+    val moreInfoAlpha by animateFloatAsState(
+        targetValue = if (isMoreInfoOpen) 1f else 0f,
+        animationSpec = GlassMotion.featuredDetailsFadeSpec,
+        label = "moreInfo",
+    )
+    val isMoreInfoVisible by remember { derivedStateOf { moreInfoAlpha > 0f } }
+    val summaryAlpha = { detailsAlpha() * (1f - moreInfoAlpha) }
     val resumeFocus by animateFloatAsState(
         targetValue = if (isFocused && chosen == FeaturedButton.Resume) 1f else 0f,
-        animationSpec = GlassMotion.focusSpring,
+        animationSpec = focusSpring,
         label = "resumeFocus",
     )
     val moreInfoFocus by animateFloatAsState(
         targetValue = if (isFocused && chosen == FeaturedButton.MoreInfo) 1f else 0f,
-        animationSpec = GlassMotion.focusSpring,
+        animationSpec = focusSpring,
         label = "moreInfoFocus",
     )
     val focus = { button: FeaturedButton ->
@@ -785,7 +987,7 @@ fun FeaturedCarousel(
             ),
     ) {
         FeaturedSummaryScrim(
-            alpha = { if (isMoreInfoOpen) 0f else detailsAlpha() },
+            alpha = summaryAlpha,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
         FeaturedPages(
@@ -796,27 +998,26 @@ fun FeaturedCarousel(
             FeaturedSummary(
                 item = page,
                 // More Info covers it; the summary hides rather than show through.
-                alpha = { if (isMoreInfoOpen) 0f else detailsAlpha() },
+                alpha = summaryAlpha,
                 focus = focus,
+                press = { press },
                 modifier = Modifier.align(Alignment.BottomStart),
             )
         }
-        if (selectedIndex > 0 && !isMoreInfoOpen) {
-            SideChevron(
-                icon = GlassIcons.chevronLeft,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = FeaturedMetrics.chevronEdgeInset),
-            )
-        }
-        if (selectedIndex < items.lastIndex && !isMoreInfoOpen) {
-            SideChevron(
-                icon = GlassIcons.chevronRight,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = FeaturedMetrics.chevronEdgeInset),
-            )
-        }
+        SideChevron(
+            icon = GlassIcons.chevronLeft,
+            isShown = selectedIndex > 0 && !isMoreInfoOpen,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = FeaturedMetrics.chevronEdgeInset),
+        )
+        SideChevron(
+            icon = GlassIcons.chevronRight,
+            isShown = selectedIndex < items.lastIndex && !isMoreInfoOpen,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = FeaturedMetrics.chevronEdgeInset),
+        )
         if (items.size > 1) {
             PageDots(
                 count = items.size,
@@ -826,7 +1027,15 @@ fun FeaturedCarousel(
                     .padding(bottom = FeaturedMetrics.dotsBottomInset),
             )
         }
-        if (isMoreInfoOpen) FeaturedMoreInfo(item = selected)
+        if (isMoreInfoVisible) {
+            FeaturedMoreInfo(
+                item = selected,
+                modifier = Modifier.graphicsLayer {
+                    alpha = moreInfoAlpha
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
+            )
+        }
     }
 }
 
@@ -840,13 +1049,19 @@ private val Key.isDirection: Boolean
 /** Select acts once the summary is more than half faded in; before that it shows it. */
 private const val DETAILS_SHOWN_THRESHOLD = 0.5f
 
-/** A round, translucent arrow at the side: there is another show that way. */
+/** A round, translucent arrow at the side: there is another show that way while [isShown]. */
 @Composable
-private fun SideChevron(icon: ImageVector, modifier: Modifier = Modifier) {
+private fun SideChevron(icon: ImageVector, isShown: Boolean, modifier: Modifier = Modifier) {
     val painter = rememberVectorPainter(icon)
+    val shown by animateFloatAsState(
+        targetValue = if (isShown) 1f else 0f,
+        animationSpec = GlassMotion.featuredDetailsFadeSpec,
+        label = "sideChevron",
+    )
     Spacer(
         modifier = modifier
             .size(FeaturedMetrics.chevronSize)
+            .graphicsLayer { alpha = shown }
             .background(FeaturedMetrics.chevronFill, CircleShape)
             .drawBehind {
                 val glyph = FeaturedMetrics.chevronGlyphSize.toPx()
@@ -877,22 +1092,21 @@ private fun PageDots(count: Int, selectedIndex: Int, modifier: Modifier = Modifi
             .semantics { contentDescription = description },
     ) {
         repeat(count) { index ->
-            Box(
+            val brightness by animateFloatAsState(
+                targetValue = if (index == selectedIndex) 1f else RESTING_DOT_ALPHA,
+                animationSpec = GlassMotion.featuredDetailsFadeSpec,
+                label = "pageDot",
+            )
+            Spacer(
                 modifier = Modifier
                     .size(FeaturedMetrics.dotSize)
-                    .background(
-                        color = if (index == selectedIndex) {
-                            Color.White
-                        } else {
-                            Color.White.copy(alpha = 0.4f)
-                        },
-                        shape = CircleShape,
-                    ),
+                    .drawBehind { drawCircle(Color.White, alpha = brightness) },
             )
         }
     }
 }
 
+private const val RESTING_DOT_ALPHA = 0.4f
 private const val ARTWORK_CROSSFADE_MILLIS = 450
 
 /** Featured row measurements. */
@@ -903,6 +1117,10 @@ private object FeaturedMetrics {
     /** The box title art is fitted into, top-left aligned. */
     val titleArtBoxWidth = 547.pt
     val titleArtBoxHeight = 158.pt
+
+    /** The shade behind a title that needs one, from the top left corner of the screen. */
+    val titleShadeWidth = 1700.pt
+    val titleShadeHeight = 760.pt
 
     /** The hint's chevron box; the glyph draws at about 32×10 pt inside it. */
     val hintChevronSize = 48.pt

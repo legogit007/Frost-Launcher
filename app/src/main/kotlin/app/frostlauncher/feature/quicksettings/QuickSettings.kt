@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -66,11 +67,12 @@ import app.frostlauncher.core.designsystem.GlassColors
 import app.frostlauncher.core.designsystem.GlassContainer
 import app.frostlauncher.core.designsystem.GlassContainerScope
 import app.frostlauncher.core.designsystem.GlassIcons
-import app.frostlauncher.core.designsystem.GlassMotion
 import app.frostlauncher.core.designsystem.GlassPanel
 import app.frostlauncher.core.designsystem.GlassTypography
 import app.frostlauncher.core.designsystem.clockFormat
 import app.frostlauncher.core.designsystem.pt
+import app.frostlauncher.core.designsystem.rememberFadeIn
+import app.frostlauncher.core.designsystem.rememberFocusSpring
 import app.frostlauncher.data.settings.ClockFormat
 import app.frostlauncher.data.system.NetworkStatus
 import app.frostlauncher.feature.settings.SettingsCategoryList
@@ -116,6 +118,7 @@ fun QuickSettingsRoute(
             onAudioClick = dismissThen(viewModel::onAudioClick),
             onSleepTimerOptionClick = viewModel::onSleepTimerOptionClick,
             onCancelSleepTimerClick = viewModel::onCancelSleepTimerClick,
+            onRecentAppsClick = dismissThen(viewModel::onRecentAppsClick),
             onBluetoothClick = dismissThen(viewModel::onBluetoothClick),
             onAccessibilityClick = dismissThen(viewModel::onAccessibilityClick),
             onSettingsClick = dismissThen(viewModel::onSettingsClick),
@@ -192,6 +195,7 @@ private fun SettingsPanel(backdrop: Backdrop?, content: @Composable RowScope.() 
 enum class QuickSettingsTab { Controls, Settings }
 
 /** What each Quick Settings control does. */
+@Suppress("LongParameterList") // One per control.
 class QuickSettingsActions(
     val onGoogleHomeClick: () -> Unit,
     /** Agreeing to the Home button disclosure in Settings: opens accessibility settings. */
@@ -201,6 +205,7 @@ class QuickSettingsActions(
     val onAudioClick: () -> Unit,
     val onSleepTimerOptionClick: (SleepTimerOption) -> Unit,
     val onCancelSleepTimerClick: () -> Unit,
+    val onRecentAppsClick: () -> Unit,
     val onBluetoothClick: () -> Unit,
     val onAccessibilityClick: () -> Unit,
     val onSettingsClick: () -> Unit,
@@ -288,10 +293,17 @@ fun QuickSettings(
                 modifier = Modifier.width(QuickSettingsMetrics.gridWidth),
             )
             Spacer(Modifier.height(QuickSettingsMetrics.headerToGrid))
+            val fade = rememberFadeIn(target = tab to isSleepTimerMenuOpen)
+            // Fading each drawing on its own, not as one layer: a layer would cut off the focused
+            // control where it grows past the grid.
+            val fadeIn = Modifier.graphicsLayer {
+                alpha = fade.value
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
             if (tab == QuickSettingsTab.Settings) {
-                settings(settingsNavigation)
+                Box(modifier = fadeIn) { settings(settingsNavigation) }
             } else {
-                GlassContainer(backdrop = backdrop) {
+                GlassContainer(backdrop = backdrop, modifier = fadeIn) {
                     if (isSleepTimerMenuOpen) {
                         SleepTimerMenu(
                             isTimerRunning = uiState.isSleepTimerRunning,
@@ -448,7 +460,7 @@ private fun HeaderTab(
 
 /**
  * The controls: Power Off (2×2) with Wi-Fi and
- * Audio stacked beside it, Sleep Timer below, then a row of four round buttons.
+ * Audio stacked beside it, Sleep Timer and Recent Apps below, then a row of four round buttons.
  */
 @Composable
 private fun GlassContainerScope.ControlGrid(
@@ -474,12 +486,19 @@ private fun GlassContainerScope.ControlGrid(
                 )
             }
         }
-        PillControl(
-            icon = GlassIcons.timer,
-            label = stringResource(R.string.quick_settings_sleep_timer),
-            onClick = onSleepTimerClick,
-            modifier = Modifier.focusRequester(sleepTimerFocusRequester),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(QuickSettingsMetrics.gridSpacing)) {
+            PillControl(
+                icon = GlassIcons.timer,
+                label = stringResource(R.string.quick_settings_sleep_timer),
+                onClick = onSleepTimerClick,
+                modifier = Modifier.focusRequester(sleepTimerFocusRequester),
+            )
+            PillControl(
+                icon = GlassIcons.recentApps,
+                label = stringResource(R.string.quick_settings_recent_apps),
+                onClick = actions.onRecentAppsClick,
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(QuickSettingsMetrics.gridSpacing)) {
             RoundControl(
                 icon = GlassIcons.bluetooth,
@@ -672,23 +691,24 @@ private fun ControlSurface(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
+    val focusSpring = rememberFocusSpring()
     val fillAmount by animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
-        animationSpec = GlassMotion.focusSpring,
+        animationSpec = focusSpring,
         label = "controlFill",
     )
     val selectedAmount by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = GlassMotion.focusSpring,
+        animationSpec = focusSpring,
         label = "controlSelected",
     )
     val scale by animateFloatAsState(
         targetValue = if (isFocused && !isPressed) QuickSettingsMetrics.FOCUSED_SCALE else 1f,
-        animationSpec = GlassMotion.focusSpring,
+        animationSpec = focusSpring,
         label = "controlScale",
     )
     val fill = { fillAmount.coerceIn(0f, 1f) }
-    val contentColor = { lerp(Color.White, QuickSettingsMetrics.focusedContent, fill()) }
+    val contentColor = { lerp(Color.White, GlassColors.focusedContent, fill()) }
     Box(
         modifier = modifier
             // Only the layer's scale changes as focus moves. Re-recording its drawing (as a layer
@@ -801,9 +821,6 @@ private object QuickSettingsMetrics {
     /** White over the open tab while focus is elsewhere: a faint frosted circle. */
     const val SELECTED_FILL_ALPHA = 0.3f
 
-    /** Focused content is near-black. */
-    val focusedContent = Color(0xFF1C1C1E)
-
     /**
      * Settings takes the grid's place in a wider panel: from y 133 down to the 60 pt safe area
      * at the bottom, with the categories on its left and the open category on its right.
@@ -836,6 +853,7 @@ private fun QuickSettingsPreview() {
             onSleepTimerOptionClick = {},
             onCancelSleepTimerClick = {},
             onBluetoothClick = {},
+            onRecentAppsClick = {},
             onAccessibilityClick = {},
             onSettingsClick = {},
             onSearchClick = {},

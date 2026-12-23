@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -58,6 +59,7 @@ import app.frostlauncher.core.designsystem.GlassPanel
 import app.frostlauncher.core.designsystem.GlassTypography
 import app.frostlauncher.core.designsystem.GlassVariant
 import app.frostlauncher.core.designsystem.pt
+import app.frostlauncher.core.designsystem.rememberFocusSpring
 import app.frostlauncher.data.apps.AppStore
 import app.frostlauncher.data.apps.LaunchableApp
 import com.kyant.backdrop.Backdrop
@@ -76,7 +78,11 @@ data class AppMenuRequest(val app: LaunchableApp, val anchor: Rect)
  *
  * The menu is one focus target that handles the remote itself: up and down move between rows,
  * Select chooses, Back closes. A row is chosen on the key's release, and only if it was also
- * pressed here, so letting go of the hold that opened the menu chooses nothing.
+ * pressed here, so letting go of the hold that opened the menu chooses nothing. The remote's Menu
+ * button closes it too.
+ *
+ * @param isClosing it was dismissed or a row chosen: it fades out without taking keys or focus,
+ *   then calls [onClosed].
  */
 @Composable
 fun AppMenu(
@@ -89,6 +95,8 @@ fun AppMenu(
     onOpenInStore: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    isClosing: Boolean = false,
+    onClosed: () -> Unit = {},
 ) {
     val items = buildList {
         if (onEditHomeScreen != null) {
@@ -138,16 +146,25 @@ fun AppMenu(
         }
     }
     if (items.isEmpty()) {
-        LaunchedEffect(request) { onDismiss() }
+        LaunchedEffect(request) {
+            onDismiss()
+            onClosed()
+        }
         return
     }
     var selected by remember(request) { mutableIntStateOf(0) }
     var isSelectPressed by remember(request) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val appear = remember(request) { Animatable(0f) }
-    LaunchedEffect(request) {
-        focusRequester.requestFocus()
-        appear.animateTo(1f, GlassMotion.focusSpring)
+    val focusSpring = rememberFocusSpring()
+    LaunchedEffect(request, isClosing) {
+        if (isClosing) {
+            appear.animateTo(0f, GlassMotion.exitSpec)
+            onClosed()
+        } else {
+            focusRequester.requestFocus()
+            appear.animateTo(1f, focusSpring)
+        }
     }
 
     Box(
@@ -194,7 +211,7 @@ fun AppMenu(
                             true
                         }
 
-                        Key.Back -> {
+                        Key.Back, Key.Menu -> {
                             if (event.type == KeyEventType.KeyUp) onDismiss()
                             true
                         }
@@ -202,6 +219,7 @@ fun AppMenu(
                         else -> false
                     }
                 }
+                .focusProperties { canFocus = !isClosing }
                 .focusable(),
         ) {
             Column(
@@ -211,7 +229,11 @@ fun AppMenu(
                 ),
             ) {
                 items.forEachIndexed { index, item ->
-                    MenuRow(item = item, isSelected = index == selected)
+                    MenuRow(
+                        item = item,
+                        isSelected = index == selected,
+                        isPressed = index == selected && isSelectPressed,
+                    )
                 }
             }
         }
@@ -230,23 +252,33 @@ private class MenuItem(
  * white with dark content, or red with white content for Delete App.
  */
 @Composable
-private fun MenuRow(item: MenuItem, isSelected: Boolean) {
+private fun MenuRow(item: MenuItem, isSelected: Boolean, isPressed: Boolean) {
+    val focusSpring = rememberFocusSpring()
     val fill by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = GlassMotion.focusSpring,
+        animationSpec = focusSpring,
         label = "menuRowFill",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) GlassMotion.PRESSED_ROW_SCALE else 1f,
+        animationSpec = focusSpring,
+        label = "menuRowScale",
     )
     val amount = { fill.coerceIn(0f, 1f) }
     val restingContent =
         if (item.isDestructive) GlassColors.destructiveRed else GlassColors.primaryLabel
     val selectedFill = if (item.isDestructive) GlassColors.destructiveRed else Color.White
-    val selectedContent = if (item.isDestructive) Color.White else AppMenuMetrics.selectedContent
+    val selectedContent = if (item.isDestructive) Color.White else GlassColors.focusedContent
     val contentColor = { lerp(restingContent, selectedContent, amount()) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .height(AppMenuMetrics.rowHeight)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .drawBehind {
                 val capsuleHeight = AppMenuMetrics.selectedCapsuleHeight.toPx()
                 drawRoundRect(
@@ -264,7 +296,7 @@ private fun MenuRow(item: MenuItem, isSelected: Boolean) {
         Spacer(Modifier.width(AppMenuMetrics.labelGap))
         BasicText(
             text = item.label,
-            style = GlassTypography.caption1,
+            style = GlassTypography.body,
             color = { contentColor() },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -333,7 +365,4 @@ private object AppMenuMetrics {
     val glyphSize = 35.pt
     val textStart = 67.pt
     val labelGap = textStart - glyphStart - glyphSize
-
-    /** Selected content is near-black, as in Quick Settings. */
-    val selectedContent = Color(0xFF1C1C1E)
 }

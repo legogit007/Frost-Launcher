@@ -38,6 +38,7 @@ class QuickSettingsViewModelTest {
     private val systemActions = FakeSystemActions()
     private val sleepTimer = FakeSleepTimer()
     private val clock = MutableClock(Instant.parse("2026-11-26T20:45:30Z"))
+    private var recentAppsOpened = 0
     private lateinit var viewModel: QuickSettingsViewModel
 
     @Before
@@ -49,6 +50,7 @@ class QuickSettingsViewModelTest {
             sleepTimer = sleepTimer,
             clock = clock,
             settingsRepository = FakeSettingsRepository(),
+            openRecentApps = { recentAppsOpened++ },
         )
     }
 
@@ -104,6 +106,14 @@ class QuickSettingsViewModelTest {
                 "search",
             )
             .inOrder()
+    }
+
+    @Test
+    fun recentApps_opensTheSwitcher() {
+        viewModel.onRecentAppsClick()
+
+        assertThat(recentAppsOpened).isEqualTo(1)
+        assertThat(systemActions.performed).isEmpty()
     }
 
     @Test

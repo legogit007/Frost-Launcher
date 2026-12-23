@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import app.frostlauncher.data.showdetails.HttpGet
 import app.frostlauncher.data.showdetails.HttpResponse
+import app.frostlauncher.data.showdetails.TmdbParsing
 import app.frostlauncher.data.showdetails.UrlConnectionGet
 import app.frostlauncher.data.showdetails.objects
 import app.frostlauncher.data.showdetails.text
@@ -33,8 +34,13 @@ data class Recommendation(
     val year: Int?,
     /** Landscape key art, full screen behind the Featured row. */
     val backdropUrl: String,
-    /** Title art (a transparent logo) in the user's language or English, when TMDB has one. */
+    /**
+     * Title art (a transparent logo) in the user's language, English or [originalLanguage], when
+     * TMDB has one.
+     */
     val logoUrl: String?,
+    /** The language it was made in, if its title there can be read here too. */
+    val originalLanguage: String? = null,
 )
 
 /** Today's recommendations. */
@@ -110,10 +116,13 @@ class TmdbRecommendationsRepository(
         var complete = true
         val withLogos = chosen.map { pick ->
             val path = "/3/${if (pick.isMovie) "movie" else "tv"}/${pick.tmdbId}/images"
-            val languages = listOf(locale().language, "en", "null").distinct().joinToString(",")
+            val languages = TmdbParsing.imageLanguages(locale().language, pick.originalLanguage)
             val response = http.tmdbGet(path, mapOf("include_image_language" to languages), key)
             if (response.status != HttpURLConnection.HTTP_OK) complete = false
-            val logo = json(response)?.let { TmdbTrending.logo(it, locale().language) }
+            val logo = json(response)?.let { images ->
+                TmdbParsing.titleArtUrl(images, locale().language)
+                    ?: pick.originalLanguage?.let { TmdbParsing.titleArtUrl(images, it) }
+            }
             pick.copy(logoUrl = logo)
         }
         failedAt = null
@@ -171,7 +180,7 @@ class TmdbRecommendationsRepository(
     }
 }
 
-/** Reading TMDB's trending and images responses. Pure, so it can be tested with samples. */
+/** Reading TMDB's trending response. Pure, so it can be tested with samples. */
 internal object TmdbTrending {
 
     /**
@@ -196,30 +205,11 @@ internal object TmdbTrending {
                 overview = result.text("overview"),
                 year = result.text(if (isMovie) "release_date" else "first_air_date")
                     ?.let(::yearOf),
-                backdropUrl = IMAGE_BASE + BACKDROP_SIZE + backdrop,
+                backdropUrl = TmdbParsing.backdropUrl(backdrop),
                 logoUrl = null,
+                originalLanguage = TmdbParsing.readableOriginalLanguage(result),
             )
         }
-
-    /**
-     * The title art to draw from `/3/{tv|movie}/{id}/images`: in [language] if there is one,
-     * else English, else one without text language; the best rated of those. PNG and SVG logos
-     * are both listed by TMDB; only PNG is used, as SVG isn't decoded here.
-     */
-    fun logo(json: JSONObject, language: String): String? {
-        val logos = json.optJSONArray("logos")?.objects().orEmpty()
-            .filter { it.text("file_path")?.endsWith(".png", ignoreCase = true) == true }
-        return listOf(language, "en", null).distinct().firstNotNullOfOrNull { wanted ->
-            logos.filter { it.text("iso_639_1") == wanted }
-                .maxByOrNull { it.optDouble("vote_average", 0.0) }
-        }?.text("file_path")?.let { IMAGE_BASE + LOGO_SIZE + it }
-    }
-
-    private const val IMAGE_BASE = "https://image.tmdb.org/t/p/"
-
-    /** Raised to the screen's size when drawn (upgradeArtworkUrl). */
-    private const val BACKDROP_SIZE = "w1280"
-    private const val LOGO_SIZE = "w500"
 }
 
 /** Recommendations to and from JSON, for the day's cache file. */
@@ -235,7 +225,8 @@ internal object RecommendationCodec {
                     .putOpt("overview", pick.overview)
                     .putOpt("year", pick.year)
                     .put("backdrop", pick.backdropUrl)
-                    .putOpt("logo", pick.logoUrl),
+                    .putOpt("logo", pick.logoUrl)
+                    .putOpt("language", pick.originalLanguage),
             )
         }
     }
@@ -249,6 +240,7 @@ internal object RecommendationCodec {
             year = item.optInt("year").takeIf { it > 0 },
             backdropUrl = item.text("backdrop") ?: return@mapNotNull null,
             logoUrl = item.text("logo"),
+            originalLanguage = item.text("language"),
         )
     }
 }

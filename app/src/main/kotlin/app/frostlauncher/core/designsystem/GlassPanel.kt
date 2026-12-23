@@ -187,7 +187,13 @@ object GlassDefaults {
         GlassFrost.Frosty -> Color.Black.copy(alpha = 0.30f)
     }
 
-    val fallbackFill: Color = Color(0xF01C1C1E)
+    /**
+     * The solid material where glass can't blur. Lit from above like the glass it stands in for,
+     * so it reads as a raised surface rather than a flat grey slab.
+     */
+    val fallbackFill: Brush = Brush.verticalGradient(
+        listOf(Color(0xF52E2E33), Color(0xF5161618)),
+    )
 
     /**
      * Grouped controls (GlassContainer) are smaller than panels, so their lens is shallower.

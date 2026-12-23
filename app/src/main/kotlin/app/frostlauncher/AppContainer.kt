@@ -47,7 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /** App-wide dependencies, created once. Manual injection suits an app this size. */
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
 
     /** Work that must outlive any screen, such as the sleep timer. */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -68,7 +68,7 @@ class AppContainer(context: Context) {
     val settingsRepository: SettingsRepository = SharedPreferencesSettingsRepository(context)
     val photoStore: PhotoStore = FilePhotoStore(context)
     val backupStore: BackupStore = DownloadsBackupStore(context)
-    val appLauncher: AppLauncher = IntentAppLauncher(context)
+    val appLauncher: AppLauncher = IntentAppLauncher(context, onOpened = recentApps::onOpened)
     val appOrderRepository: AppOrderRepository = SharedPreferencesAppOrderRepository(context)
     val appUninstaller: AppUninstaller = IntentAppUninstaller(context)
     val networkStatusRepository: NetworkStatusRepository =
@@ -98,4 +98,15 @@ class AppContainer(context: Context) {
         clock = Clock.systemDefaultZone(),
         onExpire = androidSystemActions::sleep,
     )
+
+    /**
+     * Opens the recent-apps switcher, bringing the launcher forward first if another app is in
+     * front (Quick Settings can float over one).
+     */
+    fun openRecentApps() {
+        appSwitcherCoordinator.open(fromPackage = null)
+        if (!quickSettingsCoordinator.isLauncherResumed) {
+            context.startActivity(MainActivity.homeIntent(context))
+        }
+    }
 }

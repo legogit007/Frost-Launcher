@@ -28,6 +28,7 @@ import app.frostlauncher.core.designsystem.GlassMotion
 import app.frostlauncher.core.designsystem.GlassPanel
 import app.frostlauncher.core.designsystem.GlassVariant
 import app.frostlauncher.core.designsystem.LocalHomeGridMetrics
+import app.frostlauncher.core.designsystem.effectiveBackdrop
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.collectLatest
  * platter is drawn without glass: its dimming and rim only. Moving glass re-blurs the artwork
  * every frame, which on an entry-level Google TV device took the transition's 90th percentile
  * frame from ~31 to ~88 ms. Clear glass is barely blurred, so in motion the two look alike.
+ *
+ * Where glass is solid (before Android 12, or the Solid setting) it stays solid as it slides.
  *
  * While it scrolls with the grid it keeps its glass, refraction and all, but not its blur: that
  * alone cost about 6% of a scroll's frames on the same device.
@@ -108,7 +111,8 @@ fun GlassDock(
         .padding(horizontal = GlassLayout.dockSideInset)
         .fillMaxWidth()
         .height(metrics.dockHeight)
-    if (isSliding) {
+    // A solid dock costs nothing to move, so it stays as it is.
+    if (isSliding && effectiveBackdrop(backdrop) != null) {
         Box(
             modifier = platter
                 .clip(shape)

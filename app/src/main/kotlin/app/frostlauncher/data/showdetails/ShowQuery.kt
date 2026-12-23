@@ -18,12 +18,16 @@ data class ShowQuery(
     /** For an episode: which one, so its own summary can be found. */
     val season: Int? = null,
     val episode: Int? = null,
+    /** A movie's release year, to tell movies of one name apart. */
+    val year: Int? = null,
+    /** The app's package name, to tell shows of one name apart. Never sent anywhere. */
+    val publisher: String? = null,
 ) {
     val canLookUp: Boolean get() = imdbId != null || tmdbId != null || name != null
 
     /** Identifies the query in the cache. */
     val cacheKey: String
-        get() = listOf(imdbId, tmdbId, name?.lowercase(), isMovie, season, episode)
+        get() = listOf(imdbId, tmdbId, name?.lowercase(), isMovie, season, episode, year, publisher)
             .joinToString("|")
 }
 
@@ -47,6 +51,8 @@ fun WatchNextItem.showQuery(): ShowQuery {
         isMovie = isMovie,
         season = seasonNumber?.trim()?.toIntOrNull()?.takeIf { isMovie != true },
         episode = episodeNumber?.trim()?.toIntOrNull()?.takeIf { isMovie != true },
+        year = releaseDate?.let(::yearOf)?.takeIf { isMovie == true },
+        publisher = packageName,
     )
 }
 

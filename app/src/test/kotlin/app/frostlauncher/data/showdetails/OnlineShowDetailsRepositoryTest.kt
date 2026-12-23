@@ -1,5 +1,6 @@
 package app.frostlauncher.data.showdetails
 
+import app.frostlauncher.data.watchnext.ShowArtUrls
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
@@ -38,6 +39,112 @@ class OnlineShowDetailsRepositoryTest {
         season = 1,
         episode = 1,
     )
+
+    private fun respondWithTwoShowsOfOneName() {
+        keys.value = API_KEY
+        http.respond(
+            "/3/search/tv",
+            """{"results":[{"id":1,"name":"The Quiet Orchard","popularity":90},
+               {"id":2,"name":"The Quiet Orchard","popularity":10}]}""",
+        )
+        http.respond(
+            "/3/tv/1?",
+            """{"overview":"Remake.","networks":[{"name":"Other"}],"images":$IMAGES}""",
+        )
+        http.respond(
+            "/3/tv/2?",
+            """{"overview":"Original.","networks":[{"name":"QTV1"}],"images":$IMAGES}""",
+        )
+    }
+
+    @Test
+    fun titleArtOnlyInTheOriginalLanguage_isAskedForOnceMore() = runTest {
+        keys.value = API_KEY
+        http.respond("/3/search/tv", """{"results":[{"id":7,"name":"The Quiet Orchard"}]}""")
+        http.respond(
+            "/3/tv/7?",
+            """{"name":"The Quiet Orchard","original_name":"Sessiz Bahçe",
+                "original_language":"tr","overview":"A secret.","images":{"logos":[]}}""",
+        )
+        http.respond("/3/tv/7/images", IMAGES.replace("\"en\"", "\"tr\""))
+
+        val details = repository().lookUp(ShowQuery(name = "The Quiet Orchard"))
+
+        assertThat(details?.art?.titleArtUrl).isEqualTo("https://image.tmdb.org/t/p/w500/logo.png")
+        val images = http.requested.single { "/3/tv/7/images" in it }
+        assertThat(images).contains("include_image_language=tr%2Cnull")
+    }
+
+    @Test
+    fun ofShowsWithOneName_theOneOnTheAppsOwnNetworkIsUsed() = runTest {
+        respondWithTwoShowsOfOneName()
+        val query = ShowQuery(name = "The Quiet Orchard", publisher = "com.qtvplayer.tv")
+
+        val details = repository().lookUp(query)
+
+        assertThat(details?.summary).isEqualTo("Original.")
+        assertThat(details?.art).isNotNull()
+        // Which app it is stays on the device.
+        assertThat(http.requested.none { "qtvplayer" in it }).isTrue()
+    }
+
+    @Test
+    fun ofShowsWithOneName_noArtIsUsed_whenNothingTellsThemApart() = runTest {
+        respondWithTwoShowsOfOneName()
+        val query = ShowQuery(name = "The Quiet Orchard", publisher = "com.example.video")
+
+        val details = repository().lookUp(query)
+
+        assertThat(details?.summary).isEqualTo("Remake.")
+        assertThat(details?.art).isNull()
+    }
+
+    @Test
+    fun ofMoviesWithOneName_theOneFromThePublishedYearIsUsed() = runTest {
+        keys.value = API_KEY
+        http.respond(
+            "/3/search/movie",
+            """{"results":[
+               {"id":1,"title":"Orchard","popularity":90,"release_date":"1998-01-01"},
+               {"id":2,"title":"Orchard","popularity":10,"release_date":"2020-01-01"}]}""",
+        )
+        http.respond("/3/movie/2?", """{"overview":"Newer.","images":$IMAGES}""")
+
+        val details = repository().lookUp(ShowQuery(name = "Orchard", isMovie = true, year = 2020))
+
+        assertThat(details?.summary).isEqualTo("Newer.")
+        assertThat(details?.art).isNotNull()
+    }
+
+    @Test
+    fun tmdbArt_comesWithTheDetails_andIsCached() = runTest {
+        keys.value = API_KEY
+        http.respond("/3/find/tt9000001", """{"tv_results":[{"id":90001}]}""")
+        http.respond("/3/tv/90001?", """{"overview":"The show.","images":$IMAGES}""")
+        http.respond("/3/tv/90001/season/1/episode/1", """{"overview":"Episode one."}""")
+        val art = ShowArtUrls(
+            titleArtUrl = "https://image.tmdb.org/t/p/w500/logo.png",
+            artworkUrl = "https://image.tmdb.org/t/p/w1280/plain.jpg",
+        )
+
+        assertThat(repository().lookUp(orchard)?.art).isEqualTo(art)
+        assertThat(http.requested.single { "/3/tv/90001?" in it })
+            .contains("include_image_language=en%2Cnull")
+        val requests = http.requested.size
+        assertThat(repository().lookUp(orchard)?.art).isEqualTo(art)
+        assertThat(http.requested).hasSize(requests)
+    }
+
+    @Test
+    fun aSeriesPublishedAsAMovie_isFoundByItsExactName() = runTest {
+        keys.value = API_KEY
+        http.respond("/3/search/movie", """{"results":[{"id":1,"title":"Another Film"}]}""")
+        http.respond("/3/search/tv", """{"results":[{"id":90001,"name":"The Quiet Orchard"}]}""")
+        http.respond("/3/tv/90001?", """{"overview":"The show."}""")
+
+        val query = ShowQuery(name = "The Quiet Orchard", isMovie = true)
+        assertThat(repository().lookUp(query)?.summary).isEqualTo("The show.")
+    }
 
     @Test
     fun withTmdbKey_findsByImdbId_andReadsShowAndEpisode() = runTest {
@@ -206,5 +313,7 @@ class OnlineShowDetailsRepositoryTest {
 
     private companion object {
         const val API_KEY = "0123456789abcdef0123456789abcdef" // gitleaks:allow
+        const val IMAGES = """{"logos":[{"iso_639_1":"en","file_path":"/logo.png"}],
+            "backdrops":[{"iso_639_1":null,"file_path":"/plain.jpg","width":1920}]}"""
     }
 }

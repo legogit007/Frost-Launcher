@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -54,20 +59,30 @@ fun SettingsRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) GlassMotion.PRESSED_ROW_SCALE else 1f,
+        animationSpec = GlassMotion.reducedFocusSpring,
+        label = "settingsRowScale",
+    )
     val focus by animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
         animationSpec = GlassMotion.reducedFocusSpring,
         label = "settingsRowFocus",
     )
     val amount = { focus.coerceIn(0f, 1f) }
-    val content = { lerp(GlassColors.primaryLabel, FocusedContent, amount()) }
-    val secondary = { lerp(GlassColors.secondaryLabel, FocusedSecondary, amount()) }
+    val content = { lerp(GlassColors.primaryLabel, GlassColors.focusedContent, amount()) }
+    val secondary = { lerp(GlassColors.secondaryLabel, GlassColors.focusedSecondary, amount()) }
     val select = onClick ?: onAdjust?.let { adjust -> { adjust(1) } } ?: {}
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = RowHeight)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RowShape)
             .drawBehind {
                 if (isSelected) drawRect(Color.White.copy(alpha = SELECTED_FILL))
@@ -102,24 +117,53 @@ fun SettingsRow(
             if (summary != null) {
                 BasicText(
                     text = summary,
-                    style = GlassTypography.caption2,
+                    style = GlassTypography.bodyRegular,
                     color = secondary,
-                    maxLines = 3,
+                    maxLines = SUMMARY_LINES,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (value != null) {
-            Spacer(Modifier.width(24.pt))
-            val shown = if (onAdjust != null && isFocused) "‹  $value  ›" else value
+            Spacer(Modifier.width(ValueSpacing))
             BasicText(
-                text = shown,
+                text = value,
                 style = GlassTypography.callout,
                 color = secondary,
                 maxLines = 1,
+                modifier = if (onAdjust != null) {
+                    Modifier.drawBehind { drawAdjustArrows(secondary(), amount()) }
+                } else {
+                    Modifier
+                },
             )
         }
     }
+}
+
+/**
+ * An arrow on each side of a value that Left and Right change, fading in with focus. Drawn in the
+ * space around the value, so the value itself never moves.
+ */
+private fun DrawScope.drawAdjustArrows(color: Color, amount: Float) {
+    if (amount == 0f) return
+    val width = ArrowWidth.toPx()
+    val halfHeight = width * ARROW_HALF_HEIGHT_RATIO
+    val gap = ArrowGap.toPx()
+    fun arrow(tipX: Float, baseX: Float) {
+        for (side in listOf(-1f, 1f)) {
+            drawLine(
+                color = color,
+                start = Offset(baseX, center.y + side * halfHeight),
+                end = Offset(tipX, center.y),
+                strokeWidth = ArrowStroke.toPx(),
+                cap = StrokeCap.Round,
+                alpha = amount,
+            )
+        }
+    }
+    arrow(tipX = -gap - width, baseX = -gap)
+    arrow(tipX = size.width + gap + width, baseX = size.width + gap)
 }
 
 /** A heading above a group of rows. */
@@ -127,7 +171,7 @@ fun SettingsRow(
 fun SettingsHeading(text: String, modifier: Modifier = Modifier) {
     BasicText(
         text = text,
-        style = GlassTypography.caption1.copy(color = GlassColors.secondaryLabel),
+        style = GlassTypography.bodyRegular.copy(color = GlassColors.secondaryLabel),
         modifier = modifier.padding(start = 32.pt, top = 28.pt, bottom = 8.pt),
     )
 }
@@ -141,5 +185,13 @@ internal fun <T> List<T>.cycle(current: T, step: Int): T {
 private val RowHeight = 84.pt
 private val RowShape = RoundedCornerShape(42.pt)
 private const val SELECTED_FILL = 0.16f
-private val FocusedContent = Color(0xFF1C1C1E)
-private val FocusedSecondary = Color(0xFF4A4A50)
+
+/** Enough for the longest description at the narrowest width (Settings in Quick Settings). */
+private const val SUMMARY_LINES = 7
+
+/** Room for the left arrow; the right one sits in the row's own end padding. */
+private val ValueSpacing = 36.pt
+private val ArrowWidth = 7.pt
+private val ArrowGap = 11.pt
+private val ArrowStroke = 3.pt
+private const val ARROW_HALF_HEIGHT_RATIO = 1.1f

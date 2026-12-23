@@ -52,6 +52,7 @@ class QuickSettingsViewModel(
     private val sleepTimer: SleepTimer,
     private val clock: Clock,
     settingsRepository: SettingsRepository,
+    private val openRecentApps: () -> Unit,
 ) : ViewModel() {
 
     val uiState: StateFlow<QuickSettingsUiState> = combine(
@@ -88,6 +89,8 @@ class QuickSettingsViewModel(
     fun onSleepTimerOptionClick(option: SleepTimerOption) = sleepTimer.start(option.duration)
 
     fun onCancelSleepTimerClick() = sleepTimer.cancel()
+
+    fun onRecentAppsClick() = openRecentApps()
 
     fun onBluetoothClick() = systemActions.openBluetoothPairing()
 
@@ -127,6 +130,7 @@ class QuickSettingsViewModel(
                     sleepTimer = container.sleepTimer,
                     clock = Clock.systemDefaultZone(),
                     settingsRepository = container.settingsRepository,
+                    openRecentApps = container::openRecentApps,
                 )
             }
         }

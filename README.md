@@ -105,8 +105,10 @@ Android 7.0 (API 24) or later: Android TV, Google TV, and Fire TV on Fire OS 6 (
 | Open in Play Store                        | Google Play; on Fire TV, Open in Appstore (Amazon Appstore)                                                                           |
 
 Fire OS keeps the remote's Home key for its own launcher, so the Home button service never sees
-it there: press twice and hold (recent apps, Quick Settings) don't work, and only "Open Frost
-after restart" can bring Frost forward when Amazon's home screen opens.
+it there: pressing Home twice or holding it does nothing in Frost, and only "Open Frost after
+restart" can bring Frost forward when Amazon's home screen opens. On Frost's home screen, hold the
+remote's Menu button for Quick Settings, which also has Recent Apps, or press it for the selected
+app's menu.
 
 ## Building
 
