@@ -110,6 +110,7 @@ fun LauncherApp(
     // it for Quick Settings, press it for the focused app's menu (the app's tile answers that), or
     // to close Quick Settings.
     val menuKey = remember { MenuKey(ViewConfiguration.getLongPressTimeout().toLong()) }
+
     fun onMenuKey(event: KeyEvent): Boolean {
         if (event.key != Key.Menu) return false
         if (appSwitcher.request.value != null) return true

@@ -861,6 +861,7 @@ fun FeaturedCarousel(
     val isFocused by interactionSource.collectIsFocusedAsState()
     var chosen by remember { mutableStateOf(FeaturedButton.Resume) }
     var isMoreInfoOpen by remember { mutableStateOf(false) }
+
     fun setMoreInfo(open: Boolean) {
         if (isMoreInfoOpen == open) return
         isMoreInfoOpen = open

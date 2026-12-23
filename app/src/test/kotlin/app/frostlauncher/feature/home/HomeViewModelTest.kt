@@ -646,6 +646,7 @@ private class FakeShowDetailsRepository(private val answer: ShowDetails? = null)
     ShowDetailsRepository {
     val asked = mutableListOf<ShowQuery>()
     override val tmdbKey = MutableStateFlow<String?>(null)
+
     override suspend fun setTmdbKey(key: String?) {
         tmdbKey.value = key
     }
@@ -730,13 +731,21 @@ private class FakeHomeSystemActions : SystemActions {
     var openedHomeButtonSettings = 0
 
     override fun sleep() = Unit
+
     override fun openSettings() = Unit
+
     override fun openNetworkSettings() = Unit
+
     override fun openSoundSettings() = Unit
+
     override fun openAccessibilitySettings() = Unit
+
     override fun openBluetoothPairing() = Unit
+
     override fun openSearch() = Unit
+
     override fun openGoogleHome() = Unit
+
     val searches = mutableListOf<String>()
 
     override fun searchFor(query: String) {

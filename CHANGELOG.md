@@ -24,7 +24,8 @@ All notable changes to this project are documented here. The format follows
   larger, large titles are tighter, and values in Settings no longer shift when selected.
 - Solid panels, used where the TV can't blur, are lit from above like the glass.
 - Libraries and build tools are updated to their newest stable releases: Compose BOM 2026.12.00
-  (Compose 1.13.1), AndroidX Core 1.20.0, Activity 1.13.1, Coil 3.7.0 and Gradle 9.9.4.
+  (Compose 1.13.1), AndroidX Core 1.20.0, Activity 1.13.1, Coil 3.7.0, ZXing 3.6.0 and Gradle
+  9.9.4.
 
 ### Fixed
 
@@ -43,7 +44,7 @@ All notable changes to this project are documented here. The format follows
 ### Security
 
 - The build-only floors for Bouncy Castle (1.87), Guava (33.8.0), Apache HttpClient (4.5.14),
-  Apache Commons Lang (3.22.0), jose4j (0.9.7) and Wire (6.4.7) are raised to their newest
+  Apache Commons Lang (3.22.0), jose4j (0.9.7) and Wire (7.2.2) are raised to their newest
   patched releases.
 
 ## [1.0.4] - 2026-12-12

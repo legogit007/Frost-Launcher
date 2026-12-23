@@ -13,6 +13,7 @@ class TitleShadeTest {
     /** The contrast of a [logo] gray over a background of [gray] once [shade] lies on it. */
     private fun contrastOver(logo: Int, gray: Int, shade: Int): Float {
         val opacity = (shade ushr 24) / 255f
+
         fun mix(shift: Int) =
             (gray * (1 - opacity) + (shade shr shift and 0xFF) * opacity).toInt() shl shift
         val shaded = luminance(mix(16) or mix(8) or mix(0))

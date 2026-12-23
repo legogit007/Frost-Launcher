@@ -169,5 +169,6 @@ object CrashReporter {
     }
 
     private fun reportFile(context: Context) = File(context.filesDir, REPORT_FILE)
+
     private fun compactFile(context: Context) = File(context.filesDir, COMPACT_FILE)
 }

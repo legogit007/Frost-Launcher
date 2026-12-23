@@ -150,6 +150,7 @@ private fun DrawScope.drawAdjustArrows(color: Color, amount: Float) {
     val width = ArrowWidth.toPx()
     val halfHeight = width * ARROW_HALF_HEIGHT_RATIO
     val gap = ArrowGap.toPx()
+
     fun arrow(tipX: Float, baseX: Float) {
         for (side in listOf(-1f, 1f)) {
             drawLine(

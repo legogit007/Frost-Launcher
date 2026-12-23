@@ -59,6 +59,7 @@ fun interface HttpGet {
 /** Where the TMDB key is kept; replaceable in tests. */
 interface KeyStore {
     fun read(): String?
+
     fun write(value: String?)
 }
 

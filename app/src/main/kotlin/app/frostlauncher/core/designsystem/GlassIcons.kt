@@ -447,6 +447,7 @@ private fun PathBuilder.halfCircleTo(radius: Float, x: Float, y: Float) {
 /** A gear outline centered on the 24-unit grid; each tooth has a flat top and sloped flanks. */
 private fun PathBuilder.gear(teeth: Int, outerRadius: Float, innerRadius: Float) {
     val step = 2 * PI / teeth
+
     fun point(angle: Double, radius: Float) =
         Pair(12f + radius * cos(angle).toFloat(), 12f + radius * sin(angle).toFloat())
 

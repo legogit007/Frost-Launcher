@@ -39,16 +39,24 @@ import kotlinx.coroutines.launch
 /** Something to tell the user after an action, shown for a few seconds. */
 sealed interface SettingsMessage {
     data class BackupSaved(val location: String) : SettingsMessage
+
     data object BackupFailed : SettingsMessage
+
     data object Restored : SettingsMessage
+
     data object RestoreFailed : SettingsMessage
+
     data object ResetDone : SettingsMessage
+
     data object PhotoFailed : SettingsMessage
+
     data object TmdbKeySaved : SettingsMessage
 
     /** TMDB couldn't be reached, so the key was saved without being checked. */
     data object TmdbKeyUnchecked : SettingsMessage
+
     data object TmdbKeyRejected : SettingsMessage
+
     data object TmdbKeyRemoved : SettingsMessage
 }
 

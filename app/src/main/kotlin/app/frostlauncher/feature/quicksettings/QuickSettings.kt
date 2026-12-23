@@ -103,6 +103,7 @@ fun QuickSettingsRoute(
     viewModel: QuickSettingsViewModel = viewModel(factory = QuickSettingsViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
     fun dismissThen(action: () -> Unit): () -> Unit = {
         onDismiss()
         action()

@@ -305,7 +305,9 @@ class OnlineShowDetailsRepositoryTest {
 
     private class MemoryKeyStore : KeyStore {
         var value: String? = null
+
         override fun read(): String? = value
+
         override fun write(value: String?) {
             this.value = value
         }
