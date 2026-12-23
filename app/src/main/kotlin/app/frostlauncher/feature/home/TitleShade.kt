@@ -30,29 +30,82 @@ internal fun titleShade(title: Float?, background: IntArray, artwork: IntArray):
     return ((opacity.coerceIn(0f, MAX_TITLE_SHADE) * 255).roundToInt() shl 24) or tone
 }
 
-/** The average colour of [pixels], darkened to [TONE_BRIGHTNESS]; RGB, without alpha. */
+/**
+ * A shade of ARGB [color] (0 for none), [width] and [height] times the size that covers the
+ * widest title over even art.
+ */
+internal data class Shade(val color: Int, val width: Float = 1f, val height: Float = 1f)
+
+/**
+ * [titleShade] for the title drawn over [background]: title art with the ARGB pixels [titleArt],
+ * or, without any, the title in white type.
+ *
+ * Title art with light and dark of its own reads over even art, but not over art that swings
+ * between light and dark as much as it does, where each part is lost against its like. That art
+ * is shaded until the title's light parts read.
+ *
+ * @param reach how far across the screen the title ends, of how far the widest one does: the
+ *   shade goes no further than it needs, as there may be faces beside the title.
+ */
+internal fun titleShadeFor(
+    titleArt: IntArray?,
+    background: IntArray,
+    artwork: IntArray,
+    reach: Float = 1f,
+): Shade {
+    val isBusy = isBusy(background)
+    val title = when {
+        titleArt == null -> 1f
+        !readsOnItsOwn(titleArt) -> titleLuminance(titleArt)
+        isBusy -> visibleLuminances(titleArt).let { it[it.size * 9 / 10] }
+        else -> return Shade(0)
+    }
+    // Even art needs a long, soft fade; in busy art a short one doesn't show.
+    val size = if (isBusy) BUSY_SHADE_SIZE else 1f
+    return Shade(titleShade(title, background, artwork), width = reach * size, height = size)
+}
+
+/** Whether the middle half of [pixels] alone spans [MIN_CONTRAST] between light and dark. */
+private fun isBusy(pixels: IntArray): Boolean {
+    if (pixels.isEmpty()) return false
+    val sorted = pixels.map(::luminance).sorted()
+    val dark = sorted[sorted.size / 4]
+    val light = sorted[sorted.size * 3 / 4]
+    return (light + FLARE) / (dark + FLARE) >= MIN_CONTRAST
+}
+
+/**
+ * A dark, rich tone of the average colour of [pixels]; RGB, without alpha. Its strongest channel
+ * is [TONE_BRIGHTNESS]. The average of a whole picture is dull, and blending it over pale art
+ * dulls it again, to gray, so its colour is strengthened by [TONE_SATURATION]; grays stay gray.
+ */
 private fun darkTone(pixels: IntArray): Int {
-    val (red, green, blue) = listOf(16, 8, 0).map { shift ->
+    val channels = listOf(16, 8, 0).map { shift ->
         pixels.sumOf { (it shr shift and 0xFF).toLong() }.toFloat()
     }
-    val scale = TONE_BRIGHTNESS / maxOf(red, green, blue, 1f)
-    return ((red * scale).toInt() shl 16) or
-        ((green * scale).toInt() shl 8) or
-        (blue * scale).toInt()
+    val strongest = maxOf(channels.max(), 1f)
+    return channels.fold(0) { rgb, channel ->
+        val missing = (1 - channel / strongest) * TONE_SATURATION
+        (rgb shl 8) or (TONE_BRIGHTNESS * (1 - missing).coerceAtLeast(0f)).toInt()
+    }
 }
 
 /**
  * Whether title art with these ARGB [pixels] has light and dark of its own, as metallic or
- * outlined lettering does: it then reads over any artwork.
+ * outlined lettering does: it then reads over any even artwork.
  */
 internal fun readsOnItsOwn(pixels: IntArray): Boolean {
-    val visible = pixels.filter { it ushr 24 >= HALF_OPAQUE }.map(::luminance).sorted()
+    val visible = visibleLuminances(pixels)
     if (visible.isEmpty()) return false
     // The darkest and lightest tenth are left out: smooth edges and specks.
     val dark = visible[visible.size / 10]
     val light = visible[visible.size * 9 / 10]
     return (light + FLARE) / (dark + FLARE) >= MIN_CONTRAST
 }
+
+/** The relative luminance of each visible pixel of title art, darkest first. */
+private fun visibleLuminances(pixels: IntArray): List<Float> =
+    pixels.filter { it ushr 24 >= HALF_OPAQUE }.map(::luminance).sorted()
 
 /** The mean relative luminance of title art's visible ARGB [pixels]; null if there are none. */
 internal fun titleLuminance(pixels: IntArray): Float? {
@@ -88,6 +141,10 @@ private const val HALF_OPAQUE = 128
 /** WCAG's allowance for light reflected off the screen. */
 private const val FLARE = 0.05f
 private const val MAX_TITLE_SHADE = 0.7f
+private const val BUSY_SHADE_SIZE = 0.8f
 
 /** The strongest channel of the shade's colour, of 255. */
-private const val TONE_BRIGHTNESS = 48f
+private const val TONE_BRIGHTNESS = 64f
+
+/** How much further from gray than the artwork's average the shade's colour is. */
+private const val TONE_SATURATION = 2f
