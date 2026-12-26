@@ -10,7 +10,7 @@ needs a device.
 
 ## Regenerating
 
-Do this after larger changes to startup, the home screen or Quick Settings.
+Do this after larger changes to startup, the home screen, Quick Settings or recent apps.
 
 1. Connect an Android TV running Android 13 or newer (older ones must be rooted), with Frost
    holding the Home role and some shows in Continue watching.
@@ -26,12 +26,14 @@ Do this after larger changes to startup, the home screen or Quick Settings.
 
 The generator (`baselineprofile/.../BaselineProfileGenerator.kt`) cold-starts Frost as Home,
 waits for the app grid and the Continue watching row, moves around the grid, the dock and the
-full-screen Featured row with the D-pad (never Select), and opens Quick Settings.
+full-screen Featured row with the D-pad (never Select), opens Quick Settings, and moves along the
+recent apps.
 
 Quick Settings normally opens on a held Home button, which only the Home button service sees.
 The profiling build (`nonMinifiedRelease`) adds `profiling.QuickSettingsToggleReceiver`, guarded
-by the `DUMP` permission, so the generator can open it with a broadcast. It is not part of
-release builds, and its class is filtered out of the profile.
+by the `DUMP` permission, so the generator can open it with a broadcast, and
+`profiling.RecentAppsReceiver`, which does the same for recent apps (Home pressed twice). Neither is
+part of release builds, and their classes are filtered out of the profile.
 
 Macrobenchmark restarts the app with `am force-stop`, and Android then turns off the app's
 accessibility service. Check Settings › Accessibility afterwards.

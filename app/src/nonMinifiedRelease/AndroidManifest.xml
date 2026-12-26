@@ -12,5 +12,14 @@
                 <action android:name="app.frostlauncher.profiling.TOGGLE_QUICK_SETTINGS" />
             </intent-filter>
         </receiver>
+        <!-- Opens recent apps, which otherwise takes pressing Home twice. Guarded the same way. -->
+        <receiver
+            android:name=".profiling.RecentAppsReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="app.frostlauncher.profiling.OPEN_RECENT_APPS" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

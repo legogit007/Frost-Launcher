@@ -68,7 +68,7 @@ you turn it on, and Frost explains it first and asks for your agreement. When on
 The service receives Home button presses and a notice each time an app's window opens, which
 names only the app (and, for the TV's own home screen, which of its screens opened). From these
 it keeps a list of up to ten apps you opened since the TV started, in memory only, for the
-recent apps list; it is gone when the TV restarts or Frost stops. Apps you open from Frost itself
+recent apps list; it is gone when the TV restarts or Frost stops, or when you clear it there. Apps you open from Frost itself
 join the same list, even with the service off. The same notices show when the TV's own home screen
 opens, for "Open Frost after restart". It is configured so that it
 can't read what's on screen, and it doesn't see what you type. Nothing it handles is saved or

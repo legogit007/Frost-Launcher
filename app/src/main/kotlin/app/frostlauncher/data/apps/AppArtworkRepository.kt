@@ -51,6 +51,12 @@ interface AppArtworkRepository {
 
     /** Like [getArtwork], sharp enough to fill most of the screen (the recent-apps switcher). */
     fun getLargeArtwork(app: LaunchableApp): Flow<AppArtwork?> = getArtwork(app)
+
+    /** [getLargeArtwork]'s result if it is in memory now, without loading anything. */
+    fun getLoadedLargeArtwork(app: LaunchableApp): AppArtwork? = null
+
+    /** Drops the large artwork from memory; it loads again when next asked for. */
+    fun releaseLargeArtwork() = Unit
 }
 
 /**
@@ -83,6 +89,14 @@ class PackageManagerAppArtworkRepository(
         emit(loadArtwork(app, LARGE_BANNER_HEIGHT_PX, LARGE_ICON_SIZE_PX, largeCache, null))
     }
 
+    override fun getLoadedLargeArtwork(app: LaunchableApp): AppArtwork? =
+        largeCache.get(app.cacheKey)
+
+    override fun releaseLargeArtwork() = largeCache.evictAll()
+
+    /** Includes the install time, so an app update shows its new banner. */
+    private val LaunchableApp.cacheKey get() = "$id@$updatedAt"
+
     /** [app]'s banner, else its launcher icon; null if neither can be loaded. */
     suspend fun loadArtwork(app: LaunchableApp): AppArtwork? =
         loadArtwork(app, BANNER_HEIGHT_PX, ICON_SIZE_PX, cache, GlassLayout.APP_TILE_ASPECT_RATIO)
@@ -95,8 +109,7 @@ class PackageManagerAppArtworkRepository(
         cache: LruCache<String, AppArtwork>,
         frameAspect: Float?,
     ): AppArtwork? {
-        // Keyed by install time too, so an app update shows its new banner.
-        val key = "${app.id}@${app.updatedAt}"
+        val key = app.cacheKey
         cache.get(key)?.let { return it }
         return withContext(ioDispatcher) {
             val info = activityInfo(app) ?: return@withContext null
@@ -105,6 +118,7 @@ class PackageManagerAppArtworkRepository(
                     loadBanner(app, info, bannerHeightPx, frameAspect)
                         ?: loadIcon(app, info, iconSizePx)
                     )
+                    ?.let { if (cache === largeCache) it.onGpu() else it }
                     ?.also { cache.put(key, it) }
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: RuntimeException,
@@ -115,6 +129,15 @@ class PackageManagerAppArtworkRepository(
                 null
             }
         }
+    }
+
+    /**
+     * This artwork in graphics memory only. An ordinary bitmap is copied there when it is first
+     * drawn, which delays that frame, and then takes up memory twice.
+     */
+    private fun AppArtwork.onGpu(): AppArtwork {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return this
+        return icon.copy(Bitmap.Config.HARDWARE, false)?.let { copy(icon = it) } ?: this
     }
 
     private fun activityInfo(app: LaunchableApp): ActivityInfo? = try {

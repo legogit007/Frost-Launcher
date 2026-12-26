@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Recent apps: press Down to take an app off the list, or hold Down to clear the list. The apps
+  themselves are left as they are.
+- Settings › Home Screen › Start on the previous app: Home twice then Select swaps between two
+  apps. Off by default.
+
+### Changed
+
+- Recent apps is much faster: moving along the row runs at 60 frames a second instead of 15 to 28
+  on a Google TV Streamer. Only the parts of the cards that show are drawn, the home screen
+  behind them isn't redrawn, and at rest nothing is.
+- Recent apps' pictures load on the first press of Home, take about half the memory, and are let
+  go while another app is in front.
+- The Baseline Profile covers recent apps, so they are compiled ahead of time.
+
+### Fixed
+
+- Recent apps opened from inside another app could lose the remote to the home screen beneath.
+
 ## [1.1.1] - 2026-12-23
 
 ### Fixed

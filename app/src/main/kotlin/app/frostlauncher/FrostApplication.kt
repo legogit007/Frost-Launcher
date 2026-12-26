@@ -1,6 +1,7 @@
 package app.frostlauncher
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import app.frostlauncher.core.crash.CrashReporter
 import app.frostlauncher.core.network.UrlConnectionNetworkClient
 import coil3.ImageLoader
@@ -17,6 +18,14 @@ class FrostApplication :
     override fun onCreate() {
         super.onCreate()
         CrashReporter.install(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Another app is in front: it needs the memory more. The next press of Home loads them.
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            container.appArtworkRepository.releaseLargeArtwork()
+        }
     }
 
     /** Coil's defaults, with images downloaded over the platform's own HTTP client. */
