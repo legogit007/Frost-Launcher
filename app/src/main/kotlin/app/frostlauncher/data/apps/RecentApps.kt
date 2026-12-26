@@ -32,6 +32,11 @@ class RecentApps(private val maxSize: Int = MAX_SIZE) {
         _packages.update { current -> current.filter { it != packageName } }
     }
 
+    /** Empties the list. */
+    fun clear() {
+        _packages.value = emptyList()
+    }
+
     /**
      * Until [stopIgnoring], [packageName] opening doesn't change the list: Frost opened it on the
      * user's behalf (App info, to force stop an app), and it shouldn't become the newest app.

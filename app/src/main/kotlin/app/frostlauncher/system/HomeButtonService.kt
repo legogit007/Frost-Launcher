@@ -241,5 +241,6 @@ class HomeButtonService : AccessibilityService() {
         overlay.dismiss()
         container.appSwitcherCoordinator.close()
         startActivity(MainActivity.homeIntent(this))
+        container.prepareRecentApps()
     }
 }

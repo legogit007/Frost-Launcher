@@ -18,10 +18,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** The switcher's apps, oldest first, so the newest sits next to the home screen at the end. */
-data class AppSwitcherUiState(val apps: List<LaunchableApp> = emptyList())
+data class AppSwitcherUiState(
+    val apps: List<LaunchableApp> = emptyList(),
+    /** Open on the app used before the one Home was pressed in (a setting). */
+    val startOnPreviousApp: Boolean = false,
+)
 
 class AppSwitcherViewModel(
     appsRepository: AppsRepository,
@@ -29,15 +36,24 @@ class AppSwitcherViewModel(
     private val appArtworkRepository: AppArtworkRepository,
     private val appLauncher: AppLauncher,
     private val appInfoPages: AppInfoPages,
+    startOnPreviousApp: Flow<Boolean> = flowOf(false),
 ) : ViewModel() {
+
+    /** Packages of the apps on the TV, as last listed. */
+    private var installed: Set<String> = emptySet()
 
     val uiState: StateFlow<AppSwitcherUiState> = combine(
         appsRepository.getAppsStream(),
         recentApps.packages,
-    ) { apps, recent ->
+        startOnPreviousApp,
+    ) { apps, recent, startOnPrevious ->
         val byPackage = apps.associateBy { it.packageName }
+        installed = byPackage.keys
         // Uninstalled apps drop out here; their package stays harmlessly in the recent list.
-        AppSwitcherUiState(recent.mapNotNull { byPackage[it] }.asReversed())
+        AppSwitcherUiState(
+            apps = recent.mapNotNull { byPackage[it] }.asReversed(),
+            startOnPreviousApp = startOnPrevious,
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -46,6 +62,10 @@ class AppSwitcherViewModel(
 
     fun loadArtwork(app: LaunchableApp): Flow<AppArtwork?> =
         appArtworkRepository.getLargeArtwork(app)
+
+    /** [app]'s artwork if it is already loaded, so its card has it in the first frame. */
+    fun loadedArtwork(app: LaunchableApp): AppArtwork? =
+        appArtworkRepository.getLoadedLargeArtwork(app)
 
     /**
      * The switcher opened, or the launcher came back (from App info, say): apps force stopped
@@ -57,6 +77,16 @@ class AppSwitcherViewModel(
             .filter(appInfoPages::isStopped)
             .forEach(recentApps::remove)
     }
+
+    /**
+     * The card to open on when Home was pressed in [from]: see [firstCard]. Reads the recent list
+     * itself, as [uiState] stands still while the launcher is hidden.
+     */
+    fun firstCard(from: String?): String? = firstCard(
+        apps = recentApps.packages.value.filter { it in installed }.asReversed(),
+        from = from,
+        startOnPrevious = uiState.value.startOnPreviousApp,
+    )
 
     fun open(app: LaunchableApp) = appLauncher.launch(app)
 
@@ -70,6 +100,12 @@ class AppSwitcherViewModel(
         return true
     }
 
+    /** Takes [app] off the list; the app itself is left as it is. */
+    fun remove(app: LaunchableApp) = recentApps.remove(app.packageName)
+
+    /** Takes every app off the list. */
+    fun clear() = recentApps.clear()
+
     companion object {
         private const val STOP_TIMEOUT_MILLIS = 5_000L
 
@@ -82,6 +118,9 @@ class AppSwitcherViewModel(
                     appArtworkRepository = container.appArtworkRepository,
                     appLauncher = container.appLauncher,
                     appInfoPages = container.appInfoPages,
+                    startOnPreviousApp = container.settingsRepository.settings
+                        .map { it.startOnPreviousApp }
+                        .distinctUntilChanged(),
                 )
             }
         }

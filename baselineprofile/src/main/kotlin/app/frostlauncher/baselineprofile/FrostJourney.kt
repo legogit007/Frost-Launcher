@@ -41,7 +41,8 @@ internal fun MacrobenchmarkScope.waitForHome() {
 /**
  * The common journey: across and down the grid (it scrolls, the dock steps its blur), back to
  * the dock, up into the full-screen Featured row and across its shows, back down, then Quick
- * Settings and out. Only D-pad moves and Back, never Select, so nothing launches or changes.
+ * Settings and out, then along the recent apps, one taken off the list, and out. Only D-pad moves
+ * and Back, never Select, so nothing launches or changes.
  */
 internal fun MacrobenchmarkScope.browseHome() {
     repeat(4) { press(KEY_RIGHT) }
@@ -60,15 +61,26 @@ internal fun MacrobenchmarkScope.browseHome() {
     repeat(2) { press(KEY_DOWN) }
     repeat(2) { press(KEY_UP) }
     press(KEY_BACK, settleMs = 1_000)
+
+    openRecentApps()
+    repeat(4) { press(KEY_LEFT) }
+    repeat(2) { press(KEY_RIGHT) }
+    press(KEY_DOWN, settleMs = 1_000)
+    press(KEY_BACK, settleMs = 1_000)
 }
 
 /**
  * Quick Settings opens on a held Home button, which only the accessibility service sees
  * (injected keys skip it). The profiling build adds a broadcast that toggles it instead.
  */
-private fun MacrobenchmarkScope.openQuickSettings() {
+private fun MacrobenchmarkScope.openQuickSettings() = broadcast("TOGGLE_QUICK_SETTINGS")
+
+/** Recent apps open on a double press of Home, so the profiling build has a broadcast for them. */
+private fun MacrobenchmarkScope.openRecentApps() = broadcast("OPEN_RECENT_APPS")
+
+private fun MacrobenchmarkScope.broadcast(action: String) {
     device.executeShellCommand(
-        "am broadcast -a $targetPackage.profiling.TOGGLE_QUICK_SETTINGS -p $targetPackage",
+        "am broadcast -a $targetPackage.profiling.$action -p $targetPackage",
     )
     device.waitForIdle()
     Thread.sleep(1_000)

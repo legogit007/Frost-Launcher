@@ -34,6 +34,7 @@ object SettingsCodec {
         .put(OPEN_PICKS_IN_NUVIO, settings.openPicksInNuvio)
         .put(LOOK_UP_SHOW_DETAILS, settings.lookUpShowDetails)
         .put(OPEN_OVER_STOCK_HOME, settings.openOverStockHome)
+        .put(START_ON_PREVIOUS_APP, settings.startOnPreviousApp)
         .put(HOME_BUTTON_PROMPT_DISMISSED, settings.homeButtonPromptDismissed)
         .put(PHOTO_VERSION, settings.photoVersion)
 
@@ -61,6 +62,8 @@ object SettingsCodec {
             lookUpShowDetails =
                 json.optBoolean(LOOK_UP_SHOW_DETAILS, defaults.lookUpShowDetails),
             openOverStockHome = json.optBoolean(OPEN_OVER_STOCK_HOME, defaults.openOverStockHome),
+            startOnPreviousApp =
+                json.optBoolean(START_ON_PREVIOUS_APP, defaults.startOnPreviousApp),
             homeButtonPromptDismissed =
                 json.optBoolean(HOME_BUTTON_PROMPT_DISMISSED, defaults.homeButtonPromptDismissed),
             photoVersion = json.optLong(PHOTO_VERSION, defaults.photoVersion),
@@ -129,6 +132,7 @@ object SettingsCodec {
     private const val OPEN_PICKS_IN_NUVIO = "openPicksInNuvio"
     private const val LOOK_UP_SHOW_DETAILS = "lookUpShowDetails"
     private const val OPEN_OVER_STOCK_HOME = "openOverStockHome"
+    private const val START_ON_PREVIOUS_APP = "startOnPreviousApp"
     private const val HOME_BUTTON_PROMPT_DISMISSED = "homeButtonPromptDismissed"
     private const val PHOTO_VERSION = "photoVersion"
 }

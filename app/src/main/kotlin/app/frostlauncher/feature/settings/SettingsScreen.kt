@@ -678,6 +678,16 @@ private fun LazyListScope.homePage(
             onClick = showDisclosure,
         )
     }
+    item(key = "startOnPreviousApp") {
+        SettingsRow(
+            title = stringResource(R.string.settings_start_on_previous_app),
+            summary = stringResource(R.string.settings_start_on_previous_app_summary),
+            value = onOff(settings.startOnPreviousApp),
+            onClick = {
+                viewModel.update { it.copy(startOnPreviousApp = !it.startOnPreviousApp) }
+            },
+        )
+    }
     // Needs the Home button service, which does the opening.
     if (uiState.isHomeButtonEnabled) {
         item(key = "openOverStockHome") {

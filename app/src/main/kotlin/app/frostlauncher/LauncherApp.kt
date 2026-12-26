@@ -1,5 +1,6 @@
 package app.frostlauncher
 
+import android.util.Log
 import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -19,8 +20,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -45,6 +48,7 @@ import app.frostlauncher.feature.quicksettings.QuickSettingsRoute
 import app.frostlauncher.system.MenuKey
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 
@@ -70,9 +74,29 @@ fun LauncherApp(
     val switcherViewModel: AppSwitcherViewModel = viewModel(factory = AppSwitcherViewModel.Factory)
     val switcherState by switcherViewModel.uiState.collectAsStateWithLifecycle()
     val homeLayer = rememberGraphicsLayer()
-    // Once the switcher's opaque background covers the home screen, it isn't drawn in place;
-    // it is only recorded for the switcher's home screen card.
+    // Once the switcher hides the home screen, it isn't drawn at all: the switcher shows a picture
+    // of it, and it is recorded again only while a new picture is taken.
     var isHomeCovered by remember { mutableStateOf(false) }
+    var isPicturingHome by remember { mutableStateOf(false) }
+
+    suspend fun pictureHome(): ImageBitmap? {
+        isPicturingHome = true
+        return try {
+            // The frame after next has recorded the home screen as it now looks.
+            repeat(2) { withFrameNanos {} }
+            homeLayer.toImageBitmap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: RuntimeException,
+        ) {
+            // The graphics driver's refusal: the switcher then draws the home screen itself.
+            Log.w("LauncherApp", "No picture of the home screen", e)
+            null
+        } finally {
+            isPicturingHome = false
+        }
+    }
 
     // Back from App info or anywhere else: apps force stopped meanwhile leave the switcher.
     LifecycleResumeEffect(switcherViewModel) {
@@ -139,17 +163,20 @@ fun LauncherApp(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
+                    val isCovered = isHomeCovered && !lingeringSwitcher.isLeaving
                     if (lingeringSwitcher.shown == null) {
                         drawContent()
-                    } else {
+                    } else if (!isCovered || isPicturingHome) {
                         homeLayer.record { this@drawWithContent.drawContent() }
-                        if (!isHomeCovered) drawLayer(homeLayer)
+                        if (!isCovered) drawLayer(homeLayer)
                     }
                 },
         ) {
             HomeRoute(
                 homePresses = homePresses,
                 isQuickSettingsOpen = isQuickSettingsOpen,
+                isAppSwitcherOpen = switcherRequest != null,
+                isAppSwitcherLeaving = lingeringSwitcher.run { shown != null && isLeaving },
                 state = homeState,
                 modifier = Modifier.layerBackdrop(backdrop),
             )
@@ -183,6 +210,7 @@ fun LauncherApp(
                     viewModel = switcherViewModel,
                     coordinator = appSwitcher,
                     homeLayer = homeLayer,
+                    pictureHome = ::pictureHome,
                     onCovering = { isHomeCovered = it },
                     isLeaving = lingeringSwitcher.isLeaving,
                     onGone = lingeringSwitcher.onGone,

@@ -70,11 +70,15 @@ import kotlinx.coroutines.launch
  *
  * @param homePresses increments each time Home is pressed while the launcher is showing.
  * @param isQuickSettingsOpen hides the time capsule, whose place Quick Settings' header takes.
+ * @param isAppSwitcherOpen the recent-apps switcher covers the home screen.
+ * @param isAppSwitcherLeaving it is fading out over the home screen.
  */
 @Composable
 fun HomeRoute(
     homePresses: Int,
     isQuickSettingsOpen: Boolean,
+    isAppSwitcherOpen: Boolean,
+    isAppSwitcherLeaving: Boolean,
     modifier: Modifier = Modifier,
     state: HomeScreenState = rememberHomeScreenState(),
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
@@ -119,6 +123,8 @@ fun HomeRoute(
         showClock = !isQuickSettingsOpen,
         showHomeButtonPrompt = showHomeButtonPrompt && !isQuickSettingsOpen,
         isQuickSettingsOpen = isQuickSettingsOpen,
+        isAppSwitcherOpen = isAppSwitcherOpen,
+        isAppSwitcherLeaving = isAppSwitcherLeaving,
         onHomeButtonPromptAgree = viewModel::onHomeButtonPromptAgree,
         onHomeButtonPromptNotNow = viewModel::onHomeButtonPromptNotNow,
     )
@@ -138,6 +144,9 @@ fun HomeRoute(
  * @param showClock whether to show the time capsule and anything under it.
  * @param showHomeButtonPrompt whether to show the Home button disclosure over everything.
  * @param isQuickSettingsOpen Quick Settings covers the home screen: the Featured row holds still.
+ * @param isAppSwitcherOpen so does the recent-apps switcher, with the same effect.
+ * @param isAppSwitcherLeaving the switcher is fading out over the home screen, which is redrawn
+ *   every frame meanwhile: the dock goes without its slight blur until it has gone.
  */
 @Composable
 fun HomeScreen(
@@ -158,6 +167,8 @@ fun HomeScreen(
     showClock: Boolean = true,
     showHomeButtonPrompt: Boolean = false,
     isQuickSettingsOpen: Boolean = false,
+    isAppSwitcherOpen: Boolean = false,
+    isAppSwitcherLeaving: Boolean = false,
     onHomeButtonPromptAgree: () -> Unit = {},
     onHomeButtonPromptNotNow: () -> Unit = {},
 ) {
@@ -257,7 +268,7 @@ fun HomeScreen(
     FeaturedAutoAdvance(
         // Only on the home screen as it rests: the dock up, nothing open over it.
         isActive = autoAdvances && state.isAtDock && !state.isFeaturedFocused && menu == null &&
-            !showHomeButtonPrompt && !isQuickSettingsOpen,
+            !showHomeButtonPrompt && !isQuickSettingsOpen && !isAppSwitcherOpen,
         state = state,
         selectedIndex = shelfIndex,
         onAdvance = {
@@ -385,7 +396,7 @@ fun HomeScreen(
                         isBackgroundBlurred = {
                             selected != null && (
                                 backgroundBlur > 0f || featuredSlide.from != null ||
-                                    isFeaturedArtFading
+                                    isFeaturedArtFading || isAppSwitcherLeaving
                                 )
                         },
                         // Slides off the bottom with its row; see GlassDock for how it stays cheap.

@@ -44,7 +44,11 @@ import app.frostlauncher.system.HomeButtonService
 import java.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** App-wide dependencies, created once. Manual injection suits an app this size. */
 class AppContainer(private val context: Context) {
@@ -99,14 +103,35 @@ class AppContainer(private val context: Context) {
         onExpire = androidSystemActions::sleep,
     )
 
+    private var recentArtworkLoad: Job? = null
+
+    /**
+     * Loads the newest recent apps' cards, the ones on the screen as the switcher opens, so its
+     * pictures are ready. Called on the first press of Home, before a second one can open it.
+     */
+    fun prepareRecentApps() {
+        if (recentArtworkLoad?.isActive == true) return
+        recentArtworkLoad = applicationScope.launch {
+            val apps = appsRepository.getAppsStream().first().associateBy { it.packageName }
+            recentApps.packages.value.take(CARDS_ON_SCREEN).forEach { packageName ->
+                apps[packageName]?.let { appArtworkRepository.getLargeArtwork(it).collect() }
+            }
+        }
+    }
+
     /**
      * Opens the recent-apps switcher, bringing the launcher forward first if another app is in
      * front (Quick Settings can float over one).
      */
     fun openRecentApps() {
+        prepareRecentApps()
         appSwitcherCoordinator.open(fromPackage = null)
         if (!quickSettingsCoordinator.isLauncherResumed) {
             context.startActivity(MainActivity.homeIntent(context))
         }
+    }
+
+    private companion object {
+        const val CARDS_ON_SCREEN = 5
     }
 }

@@ -75,6 +75,11 @@ data class LauncherSettings(
      * Needs the Home button service; only matters where Android sends Home to the TV's launcher.
      */
     val openOverStockHome: Boolean = true,
+    /**
+     * Pressing Home twice opens recent apps on the app used before the one Home was pressed in,
+     * so Select swaps between two apps. Off: it opens on the app Home was pressed in.
+     */
+    val startOnPreviousApp: Boolean = false,
     /** Set once the user answers the Home button disclosure with "Not now". */
     val homeButtonPromptDismissed: Boolean = false,
     /** Bumped when a picked photo changes, so cached images are replaced. */

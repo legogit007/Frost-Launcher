@@ -57,8 +57,8 @@ import kotlinx.coroutines.flow.collectLatest
  *
  * @param backgroundDim the black laid over the background behind the dock, 0 to 1.
  * @param isBackgroundBlurred whether the background behind the dock is blurred (or blurring), far
- *   more than the glass's own blur, or changing to another show (sliding or fading): the glass
- *   then goes without its blur, as while scrolling.
+ *   more than the glass's own blur, or changing to another show (sliding or fading), or under the
+ *   recent-apps switcher as it fades out: the glass then goes without its blur, as while scrolling.
  * @param dropPx how far below its place the dock is drawn, in pixels.
  */
 @Composable

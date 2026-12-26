@@ -32,6 +32,9 @@ internal object AppSwitcherMetrics {
     val labelIconCornerRadius = 10.pt
     val labelTextGap = 21.pt
 
+    /** The hint under the row, above the screen's bottom edge. */
+    val hintBottom = 60.pt
+
     /** Each card under the focused one is this much smaller... */
     const val STACK_SCALE_STEP = 0.033f
 
@@ -91,4 +94,44 @@ internal fun cardPlacement(
         dim = dim.coerceAtMost(AppSwitcherMetrics.MAX_STACK_DIM),
         nameAlpha = (1f - depth).coerceAtLeast(0f),
     )
+}
+
+/**
+ * How much of a card's width shows, from its left edge, in the card's own pixels: 0 when none of
+ * it is on the screen. Android draws every pixel of a covered card, and ten nearly screen-sized
+ * cards cost a TV's graphics chip several frames' worth of work, so only this much is drawn.
+ *
+ * [above] is the card lying over this one's right side, or null when nothing does. It is at least
+ * as tall, so it hides everything past its left edge but the [cornerPx] its rounded corners leave.
+ */
+internal fun exposedWidth(
+    card: CardPlacement,
+    above: CardPlacement?,
+    cardWidthPx: Float,
+    cornerPx: Float,
+    cardsLeftPx: Float,
+    screenWidthPx: Float,
+): Float {
+    val exposed = if (above == null) {
+        cardWidthPx
+    } else {
+        // One more pixel for the corner's soft edge.
+        val shown = above.offsetX - card.offsetX + cornerPx * above.scale + 1f
+        (shown / card.scale).coerceIn(0f, cardWidthPx)
+    }
+    val left = cardsLeftPx + card.offsetX
+    val isOnScreen = left < screenWidthPx && left + exposed * card.scale > 0f
+    return if (isOnScreen) exposed else 0f
+}
+
+/**
+ * The card the switcher opens on: a package, or null for the home screen card.
+ *
+ * @param apps packages in the row, oldest first.
+ * @param from the app Home was pressed in, or null for the home screen.
+ * @param startOnPrevious open on the app used before that one instead.
+ */
+internal fun firstCard(apps: List<String>, from: String?, startOnPrevious: Boolean): String? {
+    if (!startOnPrevious) return from
+    return apps.lastOrNull { it != from } ?: from
 }

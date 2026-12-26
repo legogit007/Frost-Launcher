@@ -13,9 +13,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -30,6 +32,7 @@ class AppSwitcherViewModelTest {
     private val recentApps = RecentApps()
     private val launcher = FakeAppLauncher()
     private val appInfo = FakeAppInfoPages()
+    private val startOnPreviousApp = MutableStateFlow(false)
     private lateinit var viewModel: AppSwitcherViewModel
 
     @Before
@@ -45,6 +48,7 @@ class AppSwitcherViewModelTest {
             },
             appLauncher = launcher,
             appInfoPages = appInfo,
+            startOnPreviousApp = startOnPreviousApp,
         )
     }
 
@@ -112,6 +116,56 @@ class AppSwitcherViewModelTest {
     }
 
     @Test
+    fun remove_takesTheAppOffTheList_withoutOpeningAnything() {
+        recentApps.onOpened(alpha.packageName)
+        recentApps.onOpened(beta.packageName)
+
+        viewModel.remove(alpha)
+
+        assertThat(recentApps.packages.value).containsExactly(beta.packageName)
+        assertThat(appInfo.opened).isEmpty()
+        assertThat(launcher.launched).isEmpty()
+    }
+
+    @Test
+    fun clear_emptiesTheList() {
+        recentApps.onOpened(alpha.packageName)
+        recentApps.onOpened(beta.packageName)
+
+        viewModel.clear()
+
+        assertThat(recentApps.packages.value).isEmpty()
+    }
+
+    @Test
+    fun firstCard_countsAppsOpenedWhileTheLauncherWasHidden() = runTest {
+        startOnPreviousApp.value = true
+        recentApps.onOpened(alpha.packageName)
+        // The launcher shows, then is hidden: the UI state is no longer kept up to date.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.first { it.apps.isNotEmpty() }
+        }
+        advanceTimeBy(HIDDEN_MILLIS)
+        recentApps.onOpened(beta.packageName)
+        recentApps.onOpened(gamma.packageName)
+
+        assertThat(viewModel.firstCard(from = gamma.packageName)).isEqualTo(beta.packageName)
+    }
+
+    @Test
+    fun firstCard_skipsAppsNoLongerInstalled() = runTest {
+        startOnPreviousApp.value = true
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        recentApps.onOpened(alpha.packageName)
+        recentApps.onOpened("com.example.gone")
+        recentApps.onOpened(gamma.packageName)
+
+        assertThat(viewModel.firstCard(from = gamma.packageName)).isEqualTo(alpha.packageName)
+    }
+
+    @Test
     fun open_launchesTheApp() {
         viewModel.open(beta)
 
@@ -149,6 +203,9 @@ class AppSwitcherViewModelTest {
     }
 
     private companion object {
+        /** Longer than the UI state is kept up to date with nobody watching. */
+        const val HIDDEN_MILLIS = 10_000L
+
         val alpha = LaunchableApp("com.example.alpha", "com.example.alpha.Main", "Alpha")
         val beta = LaunchableApp("com.example.beta", "com.example.beta.Main", "Beta")
         val gamma = LaunchableApp("com.example.gamma", "com.example.gamma.Main", "Gamma")

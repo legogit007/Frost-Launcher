@@ -60,4 +60,15 @@ class RecentAppsTest {
 
         assertThat(recent.packages.value.first()).isEqualTo("com.example.settings")
     }
+
+    @Test
+    fun clear_dropsEveryApp() {
+        val recent = RecentApps()
+        recent.onOpened("com.example.a")
+        recent.onOpened("com.example.b")
+
+        recent.clear()
+
+        assertThat(recent.packages.value).isEmpty()
+    }
 }

@@ -26,6 +26,7 @@ class SettingsCodecTest {
         openPicksInNuvio = true,
         lookUpShowDetails = true,
         openOverStockHome = false,
+        startOnPreviousApp = true,
         homeButtonPromptDismissed = true,
         photoVersion = 3,
     )
@@ -48,6 +49,12 @@ class SettingsCodecTest {
     fun decode_settingsFromBeforeOpenOverStockHome_turnItOn() {
         val older = SettingsCodec.encode(custom).apply { remove("openOverStockHome") }
         assertThat(SettingsCodec.decode(older).openOverStockHome).isTrue()
+    }
+
+    @Test
+    fun decode_settingsFromBeforeStartOnPreviousApp_leaveItOff() {
+        val older = SettingsCodec.encode(custom).apply { remove("startOnPreviousApp") }
+        assertThat(SettingsCodec.decode(older).startOnPreviousApp).isFalse()
     }
 
     @Test

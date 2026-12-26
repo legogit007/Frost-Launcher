@@ -66,4 +66,50 @@ class CardPlacementTest {
             assertThat(after.nameAlpha).isWithin(0.001f).of(before.nameAlpha)
         }
     }
+
+    private fun exposed(distance: Float, aboveDistance: Float? = distance + 1f) = exposedWidth(
+        card = at(distance),
+        above = aboveDistance?.let(::at),
+        cardWidthPx = 1404f,
+        cornerPx = 20f,
+        cardsLeftPx = 329f,
+        screenWidthPx = 1920f,
+    )
+
+    @Test
+    fun exposedWidth_topOrUncoveredCard_isTheWholeCard() {
+        assertThat(exposed(0f)).isEqualTo(1404f)
+        assertThat(exposed(-1f, aboveDistance = null)).isEqualTo(1404f)
+    }
+
+    @Test
+    fun exposedWidth_stackedCard_isItsStripAndWhatShowsThroughTheRoundedCorner() {
+        // 190 px of a card drawn at 0.967 scale, and the 20 px corner of the card over it.
+        val strip = exposed(-1f)
+
+        assertThat(strip * at(-1f).scale).isAtLeast(190f + 20f)
+        assertThat(strip * at(-1f).scale).isAtMost(190f + 20f + 3f)
+    }
+
+    @Test
+    fun exposedWidth_neverCutsOffWhatShows_whileTheRowMoves() {
+        var distance = -9f
+        while (distance < 0f) {
+            val card = at(distance)
+            val above = at(distance + 1f)
+            val right = 329f + card.offsetX + exposed(distance) * card.scale
+            val aboveLeft = 329f + above.offsetX
+            // Either the strip reaches past the next card's edge, or it is off the screen.
+            if (aboveLeft + 20f * above.scale > 0f) {
+                assertThat(right).isAtLeast(minOf(aboveLeft + 20f * above.scale, 1920f))
+            }
+            distance += 0.05f
+        }
+    }
+
+    @Test
+    fun exposedWidth_offTheScreen_isNothing() {
+        assertThat(exposed(-8f)).isEqualTo(0f)
+        assertThat(exposed(2f)).isEqualTo(0f)
+    }
 }

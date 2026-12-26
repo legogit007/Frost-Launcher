@@ -8,9 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.frostlauncher.core.designsystem.rememberReduceMotion
+import app.frostlauncher.data.apps.LaunchableApp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -28,6 +30,7 @@ fun AppSwitcherRoute(
     viewModel: AppSwitcherViewModel,
     coordinator: AppSwitcherCoordinator,
     homeLayer: GraphicsLayer,
+    pictureHome: suspend () -> ImageBitmap?,
     onCovering: (Boolean) -> Unit,
     isLeaving: Boolean,
     onGone: () -> Unit,
@@ -36,6 +39,9 @@ fun AppSwitcherRoute(
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()
     var closingApp by remember(request) { mutableStateOf<String?>(null) }
+    val firstPackage = remember(request) { viewModel.firstCard(request.fromPackage) }
+    // The app Home was pressed in, once its card was removed: Back still returns to it.
+    var removedFrom by remember(request) { mutableStateOf<LaunchableApp?>(null) }
 
     // On opening, and on coming back from App info: stopped apps leave, a card left up drops back.
     LifecycleResumeEffect(request) {
@@ -50,11 +56,14 @@ fun AppSwitcherRoute(
 
     AppSwitcher(
         apps = if (isLeaving) appsAtClose[0] else state.apps,
-        initialPackage = request.fromPackage,
+        initialPackage = firstPackage,
         homeLayer = homeLayer,
+        pictureHome = pictureHome,
         onCovering = onCovering,
         closingApp = closingApp,
+        loadedArtwork = viewModel::loadedArtwork,
         loadArtwork = viewModel::loadArtwork,
+        holdsFocus = { coordinator.request.value != null },
         onOpenApp = { app ->
             coordinator.close()
             viewModel.open(app)
@@ -67,10 +76,19 @@ fun AppSwitcherRoute(
                 if (!viewModel.close(app)) closingApp = null
             }
         },
+        onRemoveApp = { app ->
+            if (app.packageName == request.fromPackage) removedFrom = app
+            viewModel.remove(app)
+        },
+        onClearAll = {
+            coordinator.close()
+            viewModel.clear()
+        },
         onStayHome = coordinator::close,
         onBack = {
             coordinator.close()
-            state.apps.firstOrNull { it.packageName == request.fromPackage }?.let(viewModel::open)
+            val from = state.apps.firstOrNull { it.packageName == request.fromPackage }
+            (from ?: removedFrom)?.let(viewModel::open)
         },
         modifier = modifier,
         isLeaving = isLeaving,
